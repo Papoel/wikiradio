@@ -8,4 +8,4 @@ when@dev:
 when@test:
     framework:
         profiler:
-            collect: true
+            collect: false
