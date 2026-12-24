@@ -12,19 +12,19 @@
         "doctrine/doctrine-migrations-bundle": "^4.0.1",
         "doctrine/orm": "^3.8.0",
         "league/csv": "^9.31.1",
-        "symfony/console": "8.1.*",
-        "symfony/dotenv": "8.1.*",
+        "symfony/console": "8.2.*",
+        "symfony/dotenv": "8.2.*",
         "symfony/flex": "^2.12",
-        "symfony/framework-bundle": "8.1.*",
-        "symfony/runtime": "8.1.*",
-        "symfony/yaml": "8.1.*"
+        "symfony/framework-bundle": "8.2.*",
+        "symfony/runtime": "8.2.*",
+        "symfony/yaml": "8.2.*"
     },
     "require-dev": {
         "pestphp/pest": "^3.8.7",
         "roave/security-advisories": "dev-latest",
         "symfony/maker-bundle": "^1.68",
-        "symfony/stopwatch": "8.1.*",
-        "symfony/web-profiler-bundle": "8.1.*"
+        "symfony/stopwatch": "8.2.*",
+        "symfony/web-profiler-bundle": "8.2.*"
     },
     "config": {
         "allow-plugins": {
@@ -76,7 +76,7 @@
     "extra": {
         "symfony": {
             "allow-contrib": false,
-            "require": "8.1.*",
+            "require": "8.2.*",
             "docker": true
         }
     }

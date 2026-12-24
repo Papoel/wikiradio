@@ -23,7 +23,7 @@
         ]
     },
     "doctrine/doctrine-migrations-bundle": {
-        "version": "3.4",
+        "version": "4.0",
         "recipe": {
             "repo": "github.com/symfony/recipes",
             "branch": "main",
@@ -45,13 +45,13 @@
         },
         "files": [
             ".env.test",
-            "bin/phpunit",
             "phpunit.dist.xml",
-            "tests/bootstrap.php"
+            "tests/bootstrap.php",
+            "bin/phpunit"
         ]
     },
     "symfony/console": {
-        "version": "7.2",
+        "version": "8.1",
         "recipe": {
             "repo": "github.com/symfony/recipes",
             "branch": "main",
@@ -63,7 +63,7 @@
         ]
     },
     "symfony/flex": {
-        "version": "2.5",
+        "version": "2.12",
         "recipe": {
             "repo": "github.com/symfony/recipes",
             "branch": "main",
@@ -84,8 +84,6 @@
             "ref": "3eee55306efebbd99462341126bbd4cac7cd8ba7"
         },
         "files": [
-            ".editorconfig",
-            "AGENTS.md",
             "config/packages/cache.yaml",
             "config/packages/framework.yaml",
             "config/preload.php",
@@ -93,11 +91,13 @@
             "config/services.yaml",
             "public/index.php",
             "src/Controller/.gitignore",
-            "src/Kernel.php"
+            "src/Kernel.php",
+            ".editorconfig",
+            "AGENTS.md"
         ]
     },
     "symfony/maker-bundle": {
-        "version": "1.62",
+        "version": "1.68",
         "recipe": {
             "repo": "github.com/symfony/recipes",
             "branch": "main",
