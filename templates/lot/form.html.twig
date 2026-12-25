@@ -1,0 +1,51 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ lot.id ? 'Modifier le lot' : 'Nouveau lot' }}{% endblock %}
+
+{% block body %}
+{% set retour = lot.id ? path('app_lot_show', {id: lot.id}) : path('app_campagne_show', {id: campagne.id}) %}
+<div class="container-narrow">
+    <a href="{{ retour }}" class="back-link">← Retour</a>
+    <div class="page-head">
+        <div>
+            <h1>{{ lot.id ? 'Modifier le lot ' ~ lot.entreprise : 'Nouveau lot' }}</h1>
+            <p class="page-subtitle">
+                Campagne {{ campagne.nom }}
+                {% if campagne.dateDebut or campagne.dateFin %}
+                    · {{ campagne.dateDebut ? 'du ' ~ campagne.dateDebut|date('d/m/Y') }} {{ campagne.dateFin ? 'au ' ~ campagne.dateFin|date('d/m/Y') }}
+                {% endif %}
+            </p>
+        </div>
+    </div>
+
+    <form method="post" class="info-panel form-card">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('lot_form') }}">
+        <div class="form-grid">
+            <div class="form-group">
+                <label for="entreprise">Entreprise *</label>
+                <input type="text" id="entreprise" name="entreprise" required maxlength="180" value="{{ lot.entreprise }}">
+            </div>
+            <div class="form-group">
+                <label for="date_retour_prevue">Retour des boîtes au plus tard *</label>
+                <input type="date" id="date_retour_prevue" name="date_retour_prevue" required
+                       value="{{ lot.dateRetourPrevue ? lot.dateRetourPrevue|date('Y-m-d') }}"
+                       {% if campagne.dateDebut %}min="{{ campagne.dateDebut|date('Y-m-d') }}"{% endif %}
+                       {% if campagne.dateFin %}max="{{ campagne.dateFin|date('Y-m-d') }}"{% endif %}>
+            </div>
+            <div class="form-group">
+                <label for="responsable_nom">Responsable société</label>
+                <input type="text" id="responsable_nom" name="responsable_nom" maxlength="120" value="{{ lot.responsableNom }}">
+            </div>
+            <div class="form-group">
+                <label for="responsable_email">Email responsable</label>
+                <input type="email" id="responsable_email" name="responsable_email" maxlength="180" value="{{ lot.responsableEmail }}">
+                <small class="muted">Reçoit la confirmation de sortie, la demande de restitution et les rappels.</small>
+            </div>
+        </div>
+        <div class="panel-footer">
+            <a href="{{ retour }}" class="btn btn-reset">Annuler</a>
+            <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

@@ -25,3 +25,8 @@
 !/datas/
 !/datas/.gitkeep
 ###< data-protection ###
+
+###> symfony/asset-mapper ###
+/public/assets/
+/assets/vendor/
+###< symfony/asset-mapper ###

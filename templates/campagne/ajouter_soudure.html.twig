@@ -1,0 +1,84 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Ajouter des soudures — {{ campagne.nom }}{% endblock %}
+
+{% block body %}
+<a href="{{ lot ? path('app_lot_show', {id: lot.id}) : path('app_campagne_show', {id: campagne.id}) }}" class="back-link">← Retour {{ lot ? 'au lot ' ~ lot.entreprise : 'à la campagne' }}</a>
+<div class="page-head">
+    <div>
+        <h1>Ajouter des soudures</h1>
+        <p class="page-subtitle">{{ campagne.nom }} · recherche dans les radiogrammes du site {{ campagne.site }}</p>
+    </div>
+</div>
+
+<form method="get" action="{{ path('app_campagne_search_soudure', {id: campagne.id}) }}" class="filter-bar">
+    <div class="filter-field">
+        <label for="f-lot">Lot de destination</label>
+        <select id="f-lot" name="lot">
+            <option value="">Sans lot</option>
+            {% for l in campagne.lots %}
+                <option value="{{ l.id }}" {{ lot and lot.id == l.id ? 'selected' }}>{{ l.entreprise }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    {% for name, field in {tranche: ['Tranche', options.tranches], systeme: ['Système', options.systemes], visite: ['Visite', options.visites]} %}
+        <div class="filter-field">
+            <label for="f-{{ name }}">{{ field[0] }}</label>
+            <select id="f-{{ name }}" name="{{ name }}">
+                <option value="">Tous</option>
+                {% for value in field[1] %}
+                    <option value="{{ value }}" {{ criteria[name]|default('') == value ? 'selected' }}>{{ value }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    {% endfor %}
+    {% for name, label in {repere: 'Repère', iso: 'Iso', ligne: 'Ligne', bigramme: 'Bigramme', boite: 'Boîte', traversee: 'Travée', armoire: 'Armoire', etagere: 'Étagère'} %}
+        <div class="filter-field">
+            <label for="f-{{ name }}">{{ label }}</label>
+            <input type="text" id="f-{{ name }}" name="{{ name }}" value="{{ criteria[name]|default('') }}">
+        </div>
+    {% endfor %}
+    <div class="filter-actions">
+        <a href="{{ path('app_campagne_search_soudure', {id: campagne.id}) }}" class="btn btn-reset">Réinitialiser</a>
+        <button type="submit" class="btn btn-primary">Rechercher</button>
+    </div>
+</form>
+
+{% if total > 0 %}
+    <p class="muted">{{ total }} soudure(s) trouvée(s){{ total > resultats|length ? ', les ' ~ resultats|length ~ ' premières sont affichées' }}</p>
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead><tr><th>Tranche</th><th>Système</th><th>Iso</th><th>Repère</th><th>Visite</th><th>Localisation</th><th>Boîte</th><th></th></tr></thead>
+            <tbody>
+                {% for r in resultats %}
+                <tr>
+                    <td data-label="Tranche">{{ r.tranche }}{{ r.ligne }}{{ r.bigramme }}</td>
+                    <td data-label="Système">{{ r.systeme }}</td>
+                    <td data-label="Iso">{{ r.iso }}</td>
+                    <td data-label="Repère"><strong>{{ r.repere }}</strong></td>
+                    <td data-label="Visite">{{ r.visite }}</td>
+                    <td class="location" data-label="Localisation">Trav. {{ r.traversee ?: '—' }} · Arm. {{ r.armoire ?: '—' }} · Ét. {{ r.etagere ?: '—' }}</td>
+                    <td data-label="Boîte"><span class="badge-box">{{ r.boite }}</span></td>
+                    <td class="row-actions">
+                        {% if presents[r.id] is defined %}
+                            <span class="badge-statut statut-terminee">Déjà ajoutée</span>
+                        {% else %}
+                            <form method="post" action="{{ path('app_campagne_add_soudure', {id: campagne.id, radiogrammeId: r.id}) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token('campagne_add_soudure') }}">
+                                <input type="hidden" name="ctx" value="{{ app.request.queryString }}">
+                                <input type="hidden" name="lot_id" value="{{ lot ? lot.id }}">
+                                <button type="submit" class="btn-small">Ajouter</button>
+                            </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% elseif criteria|length > 1 %}
+    <div class="empty-state">Aucune soudure ne correspond à ces critères.</div>
+{% else %}
+    <div class="empty-state">Lancez une recherche pour ajouter des soudures à la campagne.</div>
+{% endif %}
+{% endblock %}

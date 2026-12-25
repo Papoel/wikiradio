@@ -1,0 +1,116 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Relances{% endblock %}
+
+{% block body %}
+<div class="page-head">
+    <div>
+        <h1>Relances</h1>
+        <p class="page-subtitle">Boîtes sorties à faire revenir. Envoi automatique à J-7, à J, puis chaque semaine de retard.</p>
+    </div>
+</div>
+
+{% if lignes is empty %}
+    <div class="empty-state">Aucune boîte sortie : rien à relancer.</div>
+{% else %}
+<div class="table-wrapper">
+    <table class="data-table">
+        <thead><tr><th>Entreprise</th><th>Campagne</th><th>Boîtes</th><th>Retour prévu</th><th>Dernière relance</th><th>Prochain envoi</th><th></th></tr></thead>
+        <tbody>
+            {% for ligne in lignes %}
+            {% set lot = ligne.lot %}
+            {% set premier = ligne.emprunts|first %}
+            {% set email = lot ? lot.responsableEmail : premier.emprunteurEmail %}
+            <tr>
+                <td data-label="Entreprise">
+                    <strong>{{ lot ? lot.entreprise : premier.entreprise ?: premier.emprunteur }}</strong><br>
+                    <small class="muted">{{ email ?: 'e-mail non renseigné' }}</small>
+                </td>
+                <td data-label="Campagne">
+                    {% if lot %}<a href="{{ path('app_lot_show', {id: lot.id}) }}">{{ lot.campagne.nom }}</a>{% else %}<span class="muted">Hors lot</span>{% endif %}
+                </td>
+                <td data-label="Boîtes">{% for e in ligne.emprunts %}<span class="chip">{{ e.boite.numero }}</span>{% endfor %}</td>
+                <td data-label="Retour prévu">
+                    {{ ligne.echeance|date('d/m/Y') }}<br>
+                    {% if ligne.ecart > 0 %}
+                        <span class="badge-statut statut-retard">{{ ligne.ecart }} jour(s) de retard</span>
+                    {% elseif ligne.ecart >= -7 %}
+                        <span class="badge-statut statut-sortie">{{ ligne.ecart == 0 ? "Aujourd'hui" : 'Dans ' ~ (-ligne.ecart) ~ ' jour(s)' }}</span>
+                    {% else %}
+                        <span class="badge-statut statut-brouillon">Dans {{ -ligne.ecart }} jours</span>
+                    {% endif %}
+                </td>
+                <td data-label="Dernière relance">{{ ligne.derniere ? ligne.derniere.sentAt|date('d/m/Y H:i') : 'Aucune' }}</td>
+                <td data-label="Prochain envoi">{{ ligne.prochaine|date('d/m/Y') }}</td>
+                <td class="row-actions">
+                    {% if email %}
+                    <form method="post" action="{{ lot ? path('app_relance_lot', {id: lot.id}) : path('app_relance_emprunt', {id: premier.id}) }}" onsubmit="return confirm('Envoyer maintenant la relance à {{ email|e('js') }} ?');">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('relance') }}">
+                        <input type="hidden" name="retour" value="relances">
+                        <button type="submit" class="btn-small">Relancer maintenant</button>
+                    </form>
+                    {% elseif lot %}
+                    <a href="{{ path('app_lot_edit', {id: lot.id}) }}" class="btn-small btn-reset">Ajouter l'e-mail</a>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+{% if lotsSansSortie is not empty %}
+<section class="section">
+    <div class="section-head">
+        <h2>Lots sans boîte sortie</h2>
+        <span class="muted">Aucune relance possible tant qu'aucune boîte n'est sortie.</span>
+    </div>
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead><tr><th>Entreprise</th><th>Campagne</th><th>Retour au plus tard</th><th>Situation</th><th></th></tr></thead>
+            <tbody>
+                {% for lot in lotsSansSortie %}
+                <tr>
+                    <td data-label="Entreprise"><strong>{{ lot.entreprise }}</strong></td>
+                    <td data-label="Campagne">{{ lot.campagne.nom }}</td>
+                    <td data-label="Retour au plus tard">{{ lot.dateRetourPrevue ? lot.dateRetourPrevue|date('d/m/Y') : 'à définir' }}</td>
+                    <td data-label="Situation">
+                        {% if lot.emprunts is empty %}
+                            <span class="badge-statut statut-brouillon">Aucune boîte sortie</span>
+                        {% else %}
+                            <span class="badge-statut statut-terminee">Boîtes rendues</span>
+                        {% endif %}
+                    </td>
+                    <td class="row-actions"><a href="{{ path('app_lot_show', {id: lot.id}) }}" class="btn-small">Ouvrir le lot</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+<section class="section">
+    <div class="section-head"><h2>E-mails envoyés</h2></div>
+    {% if historique is empty %}
+        <div class="empty-state">Aucune relance envoyée pour le moment.</div>
+    {% else %}
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead><tr><th>Envoyée le</th><th>Objet</th><th>Destinataires</th><th>Envoi</th></tr></thead>
+            <tbody>
+                {% for r in historique %}
+                <tr>
+                    <td class="location" data-label="Envoyée le">{{ r.sentAt|date('d/m/Y H:i') }}</td>
+                    <td data-label="Objet">{{ r.sujet }}</td>
+                    <td data-label="Destinataires">{{ r.destinataires }}</td>
+                    <td data-label="Envoi">{{ r.automatique ? 'Automatique' : 'Manuel' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

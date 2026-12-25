@@ -1,0 +1,86 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Accueil{% endblock %}
+
+{% block body %}
+<div class="page-head">
+    <div>
+        <h1>Tableau de bord</h1>
+        <p class="page-subtitle">Situation des archives au {{ 'now'|date('d/m/Y') }}</p>
+    </div>
+    <div class="page-actions">
+        <a href="{{ path('app_radiogramme_index') }}" class="btn btn-reset">Rechercher des radiogrammes</a>
+        <a href="{{ path('app_campagne_new') }}" class="btn btn-primary">Nouvelle campagne</a>
+    </div>
+</div>
+
+<div class="stats-grid">
+    <a class="stat-card" href="{{ path('app_radiogramme_index') }}">
+        <div class="stat-value">{{ totalRadiogrammes|number_format(0, ',', ' ') }}</div>
+        <div class="stat-label">Radiogrammes archivés</div>
+    </a>
+    <a class="stat-card" href="{{ path('app_campagne_index') }}">
+        <div class="stat-value">{{ campagnesEnCours }}</div>
+        <div class="stat-label">Campagnes en cours</div>
+    </a>
+    <a class="stat-card" href="{{ path('app_boite_index', {statut: 'sortie'}) }}">
+        <div class="stat-value">{{ boitesSorties }}</div>
+        <div class="stat-label">Boîtes sorties</div>
+    </a>
+    <div class="stat-card {{ empruntsEnRetard > 0 ? 'stat-card-alert' }}">
+        <div class="stat-value">{{ empruntsEnRetard }}</div>
+        <div class="stat-label">Emprunts en retard</div>
+    </div>
+</div>
+
+{% if retards is not empty %}
+<section class="section">
+    <div class="section-head"><h2>Emprunts en retard</h2></div>
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead><tr><th>Boîte</th><th>Emprunteur</th><th>Entreprise</th><th>Retour prévu</th><th>Retard</th><th></th></tr></thead>
+            <tbody>
+                {% for e in retards %}
+                <tr>
+                    <td data-label="Boîte"><span class="badge-box">{{ e.boite.numero }}</span></td>
+                    <td data-label="Emprunteur">{{ e.emprunteur }}</td>
+                    <td data-label="Entreprise">{{ e.entreprise ?: '—' }}</td>
+                    <td data-label="Retour prévu">{{ e.dateRetourPrevue|date('d/m/Y') }}</td>
+                    <td data-label="Retard"><span class="badge-statut statut-retard">{{ date('today').diff(e.dateRetourPrevue).days }} jour(s)</span></td>
+                    <td class="row-actions"><a href="{{ path('app_boite_show', {id: e.boite.id}) }}" class="btn-small">Voir</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+<section class="section">
+    <div class="section-head">
+        <h2>Emprunts en cours</h2>
+        <a href="{{ path('app_relance_index') }}" class="btn btn-reset">Gérer les relances</a>
+    </div>
+    {% if derniersEmprunts is empty %}
+        <div class="empty-state">Aucune boîte sortie actuellement.</div>
+    {% else %}
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead><tr><th>Boîte</th><th>Emprunteur</th><th>Entreprise</th><th>Sortie</th><th>Retour prévu</th><th></th></tr></thead>
+            <tbody>
+                {% for e in derniersEmprunts %}
+                <tr>
+                    <td data-label="Boîte"><span class="badge-box">{{ e.boite.numero }}</span></td>
+                    <td data-label="Emprunteur">{{ e.emprunteur }}</td>
+                    <td data-label="Entreprise">{{ e.entreprise ?: '—' }}</td>
+                    <td data-label="Sortie">{{ e.dateSortie|date('d/m/Y') }}</td>
+                    <td data-label="Retour prévu">{{ e.dateRetourPrevue|date('d/m/Y') }}</td>
+                    <td class="row-actions"><a href="{{ path('app_boite_show', {id: e.boite.id}) }}" class="btn-small">Voir</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

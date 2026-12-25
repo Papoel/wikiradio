@@ -1,0 +1,25 @@
+{# Champs communs à la création et à la modification #}
+<div class="form-grid">
+    <div class="form-group">
+        <label for="nom">Nom de la campagne *</label>
+        <input type="text" id="nom" name="nom" required maxlength="180" placeholder="Ex : VD1 PENLY 2027" value="{{ campagne.nom }}">
+    </div>
+    <div class="form-group">
+        <label for="site">Site *</label>
+        <select id="site" name="site" required>
+            <option value="">Choisir…</option>
+            {% for site in sites %}
+                <option value="{{ site }}" {{ campagne.site == site ? 'selected' }}>{{ site }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label for="date_debut">Date de début</label>
+        <input type="date" id="date_debut" name="date_debut" value="{{ campagne.dateDebut ? campagne.dateDebut|date('Y-m-d') }}">
+    </div>
+    <div class="form-group">
+        <label for="date_fin">Date de fin</label>
+        <input type="date" id="date_fin" name="date_fin" value="{{ campagne.dateFin ? campagne.dateFin|date('Y-m-d') }}">
+        <small class="muted">La date limite de chaque lot ne peut pas dépasser cette date.</small>
+    </div>
+</div>

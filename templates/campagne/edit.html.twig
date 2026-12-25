@@ -1,0 +1,19 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Modifier {{ campagne.nom }}{% endblock %}
+
+{% block body %}
+<div class="container-narrow">
+    <a href="{{ path('app_campagne_show', {id: campagne.id}) }}" class="back-link">← Retour à la campagne</a>
+    <div class="page-head"><h1>Modifier la campagne</h1></div>
+
+    <form method="post" action="{{ path('app_campagne_edit', {id: campagne.id}) }}" class="info-panel form-card">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('campagne_edit') }}">
+        {{ include('campagne/_form.html.twig') }}
+        <div class="panel-footer">
+            <a href="{{ path('app_campagne_show', {id: campagne.id}) }}" class="btn btn-reset">Annuler</a>
+            <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

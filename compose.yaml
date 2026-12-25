@@ -42,7 +42,7 @@ services:
 
   ######################## MariaDb (MySQL) ##########################
   database:
-    image: mariadb:latest
+    image: mariadb:13
     platform: linux/x86_64
     container_name: db_wikiradio
     restart: always
@@ -51,6 +51,12 @@ services:
     environment:
       MYSQL_DATABASE: db_wikiradio
       MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     networks:
       - database_network
     ports:
@@ -63,7 +69,8 @@ services:
     container_name: phpMyAdmin_wikiradio
     restart: always
     depends_on:
-      - database
+      database:
+        condition: service_healthy
     ports:
       - "8085:80"
     environment:
@@ -73,43 +80,22 @@ services:
   ########################### phpMyAdmin ############################
 
   ############################# MailDev #############################
-  maildev:
-    image: maildev/maildev
-    container_name: maildev_wikiradio
-    command: bin/maildev --web 80 --smtp 25 --hide-extensions STARTTLS
-    # MAILER_DSN=smtp://127.0.0.1:1025
+  mailpit:
+    image: axllent/mailpit:v1.35
+    container_name: mailpit_wikiradio
+    # MAILER_DSN=smtp://127.0.0.1:1025 — UI web sur http://localhost:8025
     ports:
-      - "8081:80"
-      - "1025:25"
+      - "8025:8025"
+      - "1025:1025"
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
     restart: always
     networks:
       - maildev_network
   ############################# MailDev #############################
 
-###> doctrine/doctrine-bundle ###
-  database:
-    image: postgres:${POSTGRES_VERSION:-16}-alpine
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:-app}
-      # You should definitely change the password in production
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-!ChangeMe!}
-      POSTGRES_USER: ${POSTGRES_USER:-app}
-    healthcheck:
-      test: ["CMD", "pg_isready", "-d", "${POSTGRES_DB:-app}", "-U", "${POSTGRES_USER:-app}"]
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-    volumes:
-      - database_data:/var/lib/postgresql/data:rw
-      # You may use a bind-mounted host directory instead, so that it is harder to accidentally remove the volume and lose all your data!
-      # - ./docker/db/data:/var/lib/postgresql/data:rw
-###< doctrine/doctrine-bundle ###
-
 volumes:
-
-###> doctrine/doctrine-bundle ###
-  database_data:
-###< doctrine/doctrine-bundle ###
   database_data:
 
 networks:

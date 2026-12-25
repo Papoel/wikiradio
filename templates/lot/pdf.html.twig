@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ campagne.nom }}, {{ lot.entreprise }}</title>
+    <style>
+        @page { margin: 14mm 12mm 18mm; }
+        body { font-family: DejaVu Sans, sans-serif; font-size: 8.5pt; color: #1f2937; }
+
+        .doc-header { border-bottom: 1.2mm solid #123a6e; padding-bottom: 3mm; margin-bottom: 4mm; }
+        .doc-header table { width: 100%; }
+        .doc-title { font-size: 15pt; font-weight: bold; color: #123a6e; }
+        .doc-brand { text-align: right; font-size: 10pt; font-weight: bold; color: #123a6e; }
+        .doc-brand span { display: block; font-size: 7.5pt; font-weight: normal; color: #6b7280; }
+
+        .info-block { width: 100%; border-collapse: collapse; margin-bottom: 4mm; }
+        .info-block td { border: 0.25mm solid #cbd5e1; padding: 1.8mm 2.5mm; font-size: 8pt; }
+        .info-block .lbl { background: #eef2f7; color: #475569; width: 22%; font-weight: bold; }
+
+        h2 { font-size: 10.5pt; color: #123a6e; margin: 5mm 0 2mm; border-bottom: 0.3mm solid #94a3b8; padding-bottom: 1mm; }
+
+        table.data { width: 100%; border-collapse: collapse; }
+        table.data th {
+            background: #123a6e; color: #fff; text-align: left;
+            padding: 1.6mm 1.8mm; font-size: 7.5pt; text-transform: uppercase;
+        }
+        table.data td { padding: 1.5mm 1.8mm; border-bottom: 0.2mm solid #cbd5e1; vertical-align: top; }
+        table.data tr:nth-child(even) td { background: #f4f6f9; }
+        .box { font-weight: bold; color: #123a6e; }
+        .loc { white-space: nowrap; }
+        .pos { color: #777; width: 6mm; }
+        .soudure { font-weight: bold; white-space: nowrap; }
+
+        .signature { margin-top: 8mm; width: 100%; border-collapse: collapse; }
+        .signature td { width: 50%; border: 0.25mm solid #94a3b8; padding: 2.5mm; vertical-align: top; font-size: 8pt; }
+        .signature .sig-title { font-weight: bold; color: #123a6e; margin-bottom: 14mm; }
+
+        .footer { position: fixed; bottom: -14mm; left: 0; right: 0; font-size: 7pt; color: #888; }
+        .footer table { width: 100%; }
+        .footer .left { text-align: left; }
+        .footer .right { text-align: right; }
+    </style>
+</head>
+<body>
+    <div class="doc-header">
+        <table><tr>
+            <td class="doc-title">Liste des soudures à tirer<br>{{ campagne.nom }}, {{ lot.entreprise }}</td>
+            <td class="doc-brand">WikiRadio<span>Archives radiographiques — {{ campagne.site }}</span></td>
+        </tr></table>
+    </div>
+
+    <table class="info-block">
+        <tr>
+            <td class="lbl">Site</td><td>{{ campagne.site }}</td>
+            <td class="lbl">Édité le</td><td>{{ 'now'|date('d/m/Y à H:i') }}</td>
+        </tr>
+        <tr>
+            <td class="lbl">Entreprise</td><td>{{ lot.entreprise }}</td>
+            <td class="lbl">Responsable société</td><td>{{ lot.responsableNom ?? '—' }}</td>
+        </tr>
+        <tr>
+            <td class="lbl">Retour des boîtes au plus tard</td>
+            <td><strong>{{ lot.dateRetourPrevue ? lot.dateRetourPrevue|date('d/m/Y') : '—' }}</strong></td>
+            <td class="lbl">Contenu</td><td>{{ lot.soudures|length }} soudure(s) — {{ boites|length }} boîte(s) à retirer</td>
+        </tr>
+    </table>
+
+    <h2>Soudures à tirer</h2>
+    <table class="data">
+        <thead>
+            <tr>
+                <th>#</th><th>Tranche</th><th>Système</th><th>Iso</th><th>Repère</th>
+                <th>Visite</th><th>Date</th><th>Travée</th><th>Armoire</th><th>Étagère</th><th>Boîte</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for s in lot.soudures %}
+            {% set r = s.radiogramme %}
+            <tr>
+                <td class="pos">{{ loop.index }}</td>
+                <td class="soudure">{{ r.tranche }}{{ r.ligne }}{{ r.bigramme }}</td>
+                <td>{{ r.systeme }}</td>
+                <td>{{ r.iso }}</td>
+                <td>{{ r.repere }}</td>
+                <td>{{ r.visite }}</td>
+                <td>{{ r.date ? r.date|date('m/Y') : '—' }}</td>
+                <td class="loc">{{ r.traversee }}</td>
+                <td class="loc">{{ r.armoire }}</td>
+                <td class="loc">{{ r.etagere }}</td>
+                <td class="box">{{ r.boite }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2>Récapitulatif des boîtes à retirer aux archives ({{ boites|length }})</h2>
+    <table class="data">
+        <thead>
+            <tr><th>Boîte</th><th>Travée</th><th>Armoire</th><th>Étagère</th><th>Soudures concernées</th><th>Retirée le / signature</th></tr>
+        </thead>
+        <tbody>
+            {% for b in boites %}
+            <tr>
+                <td class="box">{{ b.numero }}</td>
+                <td class="loc">{{ b.traversee }}</td>
+                <td class="loc">{{ b.armoire }}</td>
+                <td class="loc">{{ b.etagere }}</td>
+                <td>
+                    {{ lot.soudures|filter(s => s.radiogramme.boite == b.numero)|map(s => s.radiogramme.systeme ~ ' ' ~ s.radiogramme.repere)|join(', ') }}
+                </td>
+                <td>&nbsp;</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <table class="signature">
+        <tr>
+            <td><div class="sig-title">Le responsable société ({{ lot.responsableNom ?? lot.entreprise }})</div>Nom, date et signature :</td>
+            <td><div class="sig-title">Le gestionnaire des archives</div>Nom, date et signature :</td>
+        </tr>
+    </table>
+
+    <div class="footer">
+        <table><tr>
+            <td class="left">WikiRadio, {{ campagne.nom }}, {{ lot.entreprise }}, document généré le {{ 'now'|date('d/m/Y') }}</td>
+            <td class="right"><script type="text/php">if (isset($pdf)) { $pdf->page_text(770, 575, "Page {PAGE_NUM} / {PAGE_COUNT}", null, 7); }</script></td>
+        </tr></table>
+    </div>
+</body>
+</html>

@@ -1,0 +1,78 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Radiogrammes{% endblock %}
+
+{% block body %}
+<div class="page-head">
+    <div>
+        <h1>Radiogrammes</h1>
+        <p class="page-subtitle">{{ result.total|number_format(0, ',', ' ') }} résultat{{ result.total > 1 ? 's' }}</p>
+    </div>
+</div>
+
+<form method="get" action="{{ path('app_radiogramme_index') }}" class="filter-bar">
+    {% for name, field in {site: ['Site', options.sites], tranche: ['Tranche', options.tranches], systeme: ['Système', options.systemes], visite: ['Visite', options.visites], annee: ['Année', options.annees]} %}
+        <div class="filter-field">
+            <label for="f-{{ name }}">{{ field[0] }}</label>
+            <select id="f-{{ name }}" name="{{ name }}">
+                <option value="">Tous</option>
+                {% for value in field[1] %}
+                    <option value="{{ value }}" {{ criteria[name]|default('') == value ? 'selected' }}>{{ value }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    {% endfor %}
+    {% for name, label in {repere: 'Repère', iso: 'Iso', boite: 'Boîte', traversee: 'Travée', armoire: 'Armoire'} %}
+        <div class="filter-field">
+            <label for="f-{{ name }}">{{ label }}</label>
+            <input type="text" id="f-{{ name }}" name="{{ name }}" value="{{ criteria[name]|default('') }}">
+        </div>
+    {% endfor %}
+    <div class="filter-actions">
+        <a href="{{ path('app_radiogramme_index') }}" class="btn btn-reset">Réinitialiser</a>
+        <button type="submit" class="btn btn-primary">Rechercher</button>
+    </div>
+</form>
+
+{% if result.items is empty %}
+    <div class="empty-state">Aucun radiogramme ne correspond à ces critères.</div>
+{% else %}
+<form method="post" action="{{ path('app_panier_add') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token('panier_add') }}">
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th class="checkbox-col"><input type="checkbox" aria-label="Tout sélectionner" onclick="document.querySelectorAll('.row-check').forEach(c => c.checked = this.checked)"></th>
+                    <th>Tranche</th><th>Système</th><th>Iso</th><th>Repère</th><th>Visite</th><th>Date</th><th>Localisation</th><th>Boîte</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in result.items %}
+                <tr>
+                    <td class="checkbox-col" data-label="Sélection">
+                        <input type="checkbox" class="row-check" name="radiogrammes[]" value="{{ r.id }}" aria-label="Sélectionner {{ r.repere }}">
+                    </td>
+                    <td data-label="Tranche">{{ r.tranche }}{{ r.ligne }}{{ r.bigramme }}</td>
+                    <td data-label="Système">{{ r.systeme }}</td>
+                    <td data-label="Iso">{{ r.iso }}</td>
+                    <td data-label="Repère"><strong>{{ r.repere }}</strong></td>
+                    <td data-label="Visite">{{ r.visite }}</td>
+                    <td data-label="Date">{{ r.date ? r.date|date('m/Y') : '—' }}</td>
+                    <td class="location" data-label="Localisation">Trav. {{ r.traversee ?: '—' }} · Arm. {{ r.armoire ?: '—' }} · Ét. {{ r.etagere ?: '—' }}</td>
+                    <td data-label="Boîte"><span class="badge-box">{{ r.boite }}</span></td>
+                    <td class="row-actions"><a href="{{ path('app_radiogramme_show', {id: r.id}) }}" class="btn-small">Voir</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="selection-bar">
+        <span class="selection-count" data-selection="radiogrammes[]">0 ligne(s) cochée(s)</span>
+        <button type="submit" class="btn btn-primary">Ajouter la sélection au panier</button>
+    </div>
+</form>
+
+{{ include('_pagination.html.twig', {route: 'app_radiogramme_index'}) }}
+{% endif %}
+{% endblock %}

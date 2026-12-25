@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="fr">
+<body style="font-family: sans-serif; color: #1f2937; font-size: 14px;">
+    <h2 style="color:#b91c1c;">{{ titre }}{% if campagne %} : {{ campagne.nom }}{% endif %}</h2>
+    <p>
+        Bonjour {{ lot ? lot.responsableNom ?? lot.entreprise : (emprunts|first).emprunteur }},<br><br>
+        Nous vous demandons de restituer les boîtes de films suivantes
+        {% if campagne %}, empruntées pour la campagne <strong>{{ campagne.nom }}</strong> (site {{ campagne.site }}){% endif %}.
+        La date de retour est le <strong>{{ echeance|date('d/m/Y') }}</strong>.
+    </p>
+    <table style="border-collapse: collapse; width: 100%;" border="1" cellpadding="6">
+        <thead>
+            <tr style="background:#123a6e; color:#fff;">
+                <th>Boîte</th><th>Localisation</th><th>Sortie le</th><th>Retour prévu</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for e in emprunts %}
+            {% set b = e.boite %}
+            <tr>
+                <td><strong>{{ b.numero }}</strong></td>
+                <td>Travée {{ b.traversee }} · Armoire {{ b.armoire }} · Étagère {{ b.etagere }}</td>
+                <td>{{ e.dateSortie|date('d/m/Y') }}</td>
+                <td>{{ e.dateRetourPrevue|date('d/m/Y') }}{% if e.isEnRetard %} <strong style="color:#b91c1c;">(en retard)</strong>{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <p>Merci de retourner ces boîtes aux archives dans les meilleurs délais.</p>
+    <p style="color:#6b7280; font-size:12px;">WikiRadio, gestion des archives radiographiques. Message automatique, merci de ne pas répondre.</p>
+</body>
+</html>

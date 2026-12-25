@@ -1,0 +1,190 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ lot.entreprise }}, {{ campagne.nom }}{% endblock %}
+
+{% block body %}
+{% set sorties = lot.empruntsEnCours %}
+{% set partagees = campagne.boitesPartagees %}
+<a href="{{ path('app_campagne_show', {id: campagne.id}) }}" class="back-link">← {{ campagne.nom }}</a>
+
+<header class="hero">
+    <div>
+        <div class="hero-title">
+            <h1>Lot {{ lot.entreprise }}</h1>
+            {% if lot.empruntsEnRetard|length > 0 %}<span class="badge-statut statut-retard">{{ lot.empruntsEnRetard|length }} en retard</span>{% endif %}
+        </div>
+        <p class="page-subtitle">
+            {{ lot.responsableNom ?: 'Responsable non renseigné' }}{% if lot.responsableEmail %} · {{ lot.responsableEmail }}{% endif %}
+        </p>
+    </div>
+    <dl class="hero-facts">
+        <div><dt>Retour au plus tard</dt><dd>{{ lot.dateRetourPrevue ? lot.dateRetourPrevue|date('d/m/Y') : 'à définir' }}</dd></div>
+        <div><dt>Soudures</dt><dd>{{ lot.soudures|length }}</dd></div>
+        <div><dt>Boîtes</dt><dd>{{ boites|length }}</dd></div>
+        <div><dt>Sorties</dt><dd>{{ sorties|length }}</dd></div>
+    </dl>
+</header>
+
+<div class="actions-bar">
+    <a href="{{ path('app_campagne_search_soudure', {id: campagne.id, lot: lot.id}) }}" class="btn btn-primary">Ajouter des soudures</a>
+    <a href="{{ path('app_lot_pdf', {id: lot.id}) }}" class="btn btn-reset" target="_blank">Exporter le PDF</a>
+    <a href="{{ path('app_lot_edit', {id: lot.id}) }}" class="btn btn-reset">Modifier</a>
+    <form method="post" action="{{ path('app_lot_delete', {id: lot.id}) }}" class="inline-form push" onsubmit="return confirm('Supprimer le lot {{ lot.entreprise|e('js') }} ? Ses soudures seront à répartir.');">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('lot_delete') }}">
+        <button type="submit" class="btn btn-danger">Supprimer</button>
+    </form>
+</div>
+
+{% if lot.isEchu %}
+<div class="alert alert-danger">
+    Date limite dépassée ({{ lot.dateRetourPrevue|date('d/m/Y') }}).
+    {% if sorties|length > 0 %}{{ sorties|length }} boîte(s) encore sortie(s).{% else %}Modifiez la date pour reprendre les sorties.{% endif %}
+</div>
+{% endif %}
+
+{% if sorties|length > 0 or lot.relances is not empty %}
+<section class="info-panel relance-panel">
+    <div class="relance-head">
+        <div>
+            <h2>Relances par e-mail</h2>
+            <p class="muted">
+                {% if prochaineRelance %}
+                    Prochain envoi automatique le <strong>{{ prochaineRelance|date('d/m/Y') }}</strong> à 7 h (J-7, J, puis chaque semaine de retard).
+                {% else %}
+                    Toutes les boîtes sont rendues : plus aucun envoi prévu.
+                {% endif %}
+            </p>
+        </div>
+        {% if sorties|length > 0 %}
+            {% if lot.responsableEmail %}
+            <form method="post" action="{{ path('app_relance_lot', {id: lot.id}) }}" onsubmit="return confirm('Envoyer maintenant la relance à {{ lot.responsableEmail|e('js') }} ?');">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('relance') }}">
+                <button type="submit" class="btn btn-primary">Relancer maintenant</button>
+            </form>
+            {% else %}
+            <a href="{{ path('app_lot_edit', {id: lot.id}) }}" class="btn btn-primary">Renseigner l'e-mail du responsable</a>
+            {% endif %}
+        {% endif %}
+    </div>
+    {% if lot.relances is not empty %}
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead><tr><th>Envoyée le</th><th>Objet</th><th>Destinataires</th><th>Envoi</th></tr></thead>
+            <tbody>
+                {% for r in lot.relances %}
+                <tr>
+                    <td data-label="Envoyée le">{{ r.sentAt|date('d/m/Y H:i') }}</td>
+                    <td data-label="Objet">{{ r.sujet }}</td>
+                    <td data-label="Destinataires">{{ r.destinataires }}</td>
+                    <td data-label="Envoi">{{ r.automatique ? 'Automatique' : 'Manuel' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+{% endif %}
+
+<section class="section">
+    <div class="section-head"><h2>Boîtes du lot</h2></div>
+    {% if boites is empty %}
+        <div class="empty-state">Aucune boîte : ajoutez des soudures à ce lot.</div>
+    {% else %}
+    <form method="post" action="{{ path('app_lot_sortir_boites', {id: lot.id}) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('lot_boites') }}">
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th class="checkbox-col"><input type="checkbox" aria-label="Tout sélectionner" onclick="document.querySelectorAll('.boite-check').forEach(c => c.checked = this.checked)"></th>
+                        <th>Boîte</th><th>Localisation</th><th>Statut</th><th>Suivi</th><th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in boites %}
+                    {% set e = b.empruntEnCours %}
+                    {% set rendue = e ? null : lot.dernierRetour(b) %}
+                    <tr {{ b.statut == 'sortie' ? 'class="row-sortie"' }}>
+                        <td class="checkbox-col" data-label="Sélection"><input type="checkbox" class="boite-check" name="boites[]" value="{{ b.id }}" aria-label="Sélectionner la boîte {{ b.numero }}"></td>
+                        <td data-label="Boîte">
+                            <span class="boite-num">{{ b.numero }}</span>
+                            {% if partagees[b.numero] is defined %}<span class="partage">Commune avec {{ partagees[b.numero]|filter(nom => nom != lot.entreprise)|join(', ') }}</span>{% endif %}
+                        </td>
+                        <td class="location" data-label="Localisation">Trav. {{ b.traversee ?: '—' }} · Arm. {{ b.armoire ?: '—' }} · Ét. {{ b.etagere ?: '—' }}</td>
+                        <td data-label="Statut">
+                            {% if rendue %}
+                                <span class="badge-statut statut-terminee">Rendue</span>
+                            {% else %}
+                                <span class="badge-statut statut-{{ b.statut }}">{{ e ? 'Sortie' : 'À sortir' }}</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="Suivi">
+                            {% if e %}
+                                {% if e.lot and e.lot.id != lot.id %}<strong>Détenue par {{ e.lot.entreprise }}</strong>,{% endif %}
+                                {{ e.emprunteur }}, retour {{ e.dateRetourPrevue|date('d/m/Y') }}
+                                {% if e.isEnRetard %}<span class="badge-statut statut-retard">En retard</span>{% endif %}
+                            {% elseif rendue %}
+                                Rendue aux archives le {{ rendue|date('d/m/Y à H:i') }}
+                            {% else %}Aux archives, pas encore sortie{% endif %}
+                        </td>
+                        <td class="row-actions"><a href="{{ path('app_boite_show', {id: b.id}) }}" class="btn-small">Fiche</a></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="info-panel section">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="date_retour_prevue">Retour prévu</label>
+                    <input type="date" id="date_retour_prevue" name="date_retour_prevue"
+                           value="{{ lot.dateRetourPrevue ? lot.dateRetourPrevue|date('Y-m-d') }}"
+                           {% if lot.dateRetourPrevue %}max="{{ lot.dateRetourPrevue|date('Y-m-d') }}"{% endif %}
+                           {{ lot.isEchu ? 'disabled' }}>
+                    {% if lot.dateRetourPrevue %}<small class="muted">Au plus tard : {{ lot.dateRetourPrevue|date('d/m/Y') }}</small>{% endif %}
+                </div>
+                <div class="form-group">
+                    <label for="commentaire">Commentaire</label>
+                    <input type="text" id="commentaire" name="commentaire" maxlength="255" {{ lot.isEchu ? 'disabled' }}>
+                </div>
+            </div>
+            <div class="panel-footer">
+                <span class="muted" data-selection="boites[]" style="margin-right:auto">0 ligne(s) cochée(s)</span>
+                <button type="submit" class="btn btn-reset" formaction="{{ path('app_lot_retourner_boites', {id: lot.id}) }}" formnovalidate>Marquer les boîtes cochées retournées</button>
+                <button type="submit" class="btn btn-primary" {{ lot.isEchu ? 'disabled' }}>Sortir les boîtes cochées</button>
+            </div>
+        </div>
+    </form>
+    {% endif %}
+</section>
+
+{% if lot.soudures is not empty %}
+<section class="section">
+    <div class="section-head"><h2>Soudures du lot</h2></div>
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead><tr><th>Tranche</th><th>Système</th><th>Iso</th><th>Repère</th><th>Visite</th><th>Boîte et emplacement</th><th></th></tr></thead>
+            <tbody>
+                {% for s in lot.soudures %}
+                {% set r = s.radiogramme %}
+                {% set sortie = r.boite and boitesSorties[r.boite] is defined %}
+                <tr {{ sortie ? 'class="row-sortie"' }}>
+                    <td data-label="Tranche">{{ r.tranche }}{{ r.ligne }}{{ r.bigramme }}</td>
+                    <td data-label="Système">{{ r.systeme }}</td>
+                    <td data-label="Iso">{{ r.iso }}</td>
+                    <td class="nowrap" data-label="Repère"><strong>{{ r.repere }}</strong></td>
+                    <td class="nowrap" data-label="Visite">{{ r.visite }}</td>
+                    <td data-label="Boîte">
+                        {{ include('_cellule_boite.html.twig') }}
+                        {% if r.boite and partagees[r.boite] is defined %}<span class="partage">Commune avec {{ partagees[r.boite]|filter(nom => nom != lot.entreprise)|join(', ') }}</span>{% endif %}
+                    </td>
+                    <td class="row-actions"><a href="{{ path('app_radiogramme_show', {id: r.id}) }}" class="btn-small">Voir</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,73 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Boîtes{% endblock %}
+
+{% block body %}
+<div class="page-head">
+    <div>
+        <h1>Boîtes</h1>
+        <p class="page-subtitle">{{ result.total|number_format(0, ',', ' ') }} boîte(s)</p>
+    </div>
+    <a href="{{ path('app_boite_etiquettes', criteria.site is defined ? {site: criteria.site} : {}) }}" class="btn btn-reset" target="_blank">Étiquettes QR (PDF)</a>
+</div>
+
+<form method="get" action="{{ path('app_boite_index') }}" class="filter-bar">
+    <div class="filter-field">
+        <label for="f-numero">N° de boîte</label>
+        <input type="text" id="f-numero" name="numero" value="{{ criteria.numero|default('') }}">
+    </div>
+    <div class="filter-field">
+        <label for="f-site">Site</label>
+        <select id="f-site" name="site">
+            <option value="">Tous</option>
+            {% for site in sites %}
+                <option value="{{ site }}" {{ criteria.site|default('') == site ? 'selected' }}>{{ site }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-field">
+        <label for="f-statut">Statut</label>
+        <select id="f-statut" name="statut">
+            <option value="">Tous</option>
+            <option value="disponible" {{ criteria.statut|default('') == 'disponible' ? 'selected' }}>Disponible</option>
+            <option value="sortie" {{ criteria.statut|default('') == 'sortie' ? 'selected' }}>Sortie</option>
+        </select>
+    </div>
+    <div class="filter-actions">
+        <a href="{{ path('app_boite_index') }}" class="btn btn-reset">Réinitialiser</a>
+        <button type="submit" class="btn btn-primary">Rechercher</button>
+    </div>
+</form>
+
+{% if result.items is empty %}
+    <div class="empty-state">Aucune boîte trouvée.</div>
+{% else %}
+<div class="table-wrapper">
+    <table class="data-table">
+        <thead><tr><th>N° boîte</th><th>Site</th><th>Localisation</th><th>Statut</th><th>Emprunt en cours</th><th></th></tr></thead>
+        <tbody>
+            {% for b in result.items %}
+            {% set emprunt = b.empruntEnCours %}
+            <tr {{ b.statut == 'sortie' ? 'class="row-sortie"' }}>
+                <td data-label="N° boîte"><span class="badge-box">{{ b.numero }}</span></td>
+                <td data-label="Site">{{ b.site }}</td>
+                <td class="location" data-label="Localisation">Trav. {{ b.traversee ?: '—' }} · Arm. {{ b.armoire ?: '—' }} · Ét. {{ b.etagere ?: '—' }}</td>
+                <td data-label="Statut"><span class="badge-statut statut-{{ b.statut }}">{{ b.statutLabel }}</span></td>
+                <td data-label="Emprunt en cours">
+                    {% if emprunt %}
+                        {{ emprunt.emprunteur }}{% if emprunt.entreprise %} ({{ emprunt.entreprise }}){% endif %}, retour {{ emprunt.dateRetourPrevue|date('d/m/Y') }}
+                        {% if emprunt.isEnRetard %}<span class="badge-statut statut-retard">En retard</span>{% endif %}
+                    {% else %}—{% endif %}
+                </td>
+                <td class="row-actions">
+                    <a href="{{ path('app_boite_show', {id: b.id}) }}" class="btn-small">Fiche</a>
+                    <a href="{{ path('app_boite_qr', {id: b.id}) }}" class="btn-small btn-reset" target="_blank">QR</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{{ include('_pagination.html.twig', {route: 'app_boite_index'}) }}
+{% endif %}
+{% endblock %}

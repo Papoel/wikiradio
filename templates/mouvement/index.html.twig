@@ -1,0 +1,35 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Journal des mouvements{% endblock %}
+
+{% block body %}
+<div class="page-head">
+    <div>
+        <h1>Journal des mouvements</h1>
+        <p class="page-subtitle">{{ mouvements|length }} dernière(s) entrée(s)</p>
+    </div>
+</div>
+
+{% if mouvements is empty %}
+    <div class="empty-state">Aucun mouvement enregistré.</div>
+{% else %}
+<div class="table-wrapper">
+    <table class="data-table">
+        <thead><tr><th>Date</th><th>Type</th><th>Description</th><th>Par</th></tr></thead>
+        <tbody>
+            {% for m in mouvements %}
+            {% set couleur = m.type == 'emprunt_sortie' ? 'statut-sortie'
+                : (m.type == 'emprunt_retour' ? 'statut-terminee'
+                : (m.type ends with 'supprimee' or m.type ends with 'supprime' or m.type ends with 'retiree' ? 'statut-retard' : 'statut-en_cours')) %}
+            <tr>
+                <td class="location" data-label="Date">{{ m.createdAt|date('d/m/Y H:i') }}</td>
+                <td data-label="Type"><span class="badge-statut {{ couleur }}">{{ m.typeLabel }}</span></td>
+                <td data-label="Description">{{ m.description }}</td>
+                <td class="muted" data-label="Par">{{ m.user ? m.user.email : '—' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endblock %}

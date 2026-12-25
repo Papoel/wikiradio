@@ -1,0 +1,40 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Campagnes{% endblock %}
+
+{% block body %}
+<div class="page-head">
+    <div>
+        <h1>Campagnes de tir</h1>
+        <p class="page-subtitle">{{ campagnes|length }} campagne(s)</p>
+    </div>
+    <a href="{{ path('app_campagne_new') }}" class="btn btn-primary">Nouvelle campagne</a>
+</div>
+
+{% if campagnes is empty %}
+    <div class="empty-state">Aucune campagne pour l'instant. Sélectionnez des soudures dans la recherche puis créez-en une.</div>
+{% else %}
+<div class="table-wrapper">
+    <table class="data-table">
+        <thead><tr><th>Campagne</th><th>Site</th><th>Période</th><th>Lots</th><th>Soudures</th><th>Statut</th><th></th></tr></thead>
+        <tbody>
+            {% for c in campagnes %}
+            <tr>
+                <td data-label="Campagne"><strong>{{ c.nom }}</strong><br><small class="muted">créée le {{ c.createdAt|date('d/m/Y') }}</small></td>
+                <td data-label="Site">{{ c.site }}</td>
+                <td data-label="Période">
+                    {% if c.dateDebut or c.dateFin %}
+                        {{ c.dateDebut ? c.dateDebut|date('d/m/Y') : '…' }} → {{ c.dateFin ? c.dateFin|date('d/m/Y') : '…' }}
+                    {% else %}—{% endif %}
+                </td>
+                <td data-label="Lots">{% for l in c.lots %}<span class="chip">{{ l.entreprise }}</span>{% else %}—{% endfor %}</td>
+                <td data-label="Soudures">{{ c.souduresCount }}</td>
+                <td data-label="Statut"><span class="badge-statut statut-{{ c.statut }}">{{ c.statutLabel }}</span></td>
+                <td class="row-actions"><a href="{{ path('app_campagne_show', {id: c.id}) }}" class="btn-small">Ouvrir</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,5 +1,5 @@
 # WikiRadio - Makefile
-.PHONY: help install start stop restart build clear-cache test lint fix-cs db-create db-drop db-migration db-migrate db-fixtures db-entity db-reset security docker-up docker-down phpcs phpstan phpmd phpcpd psalm php-metrics before-commit pest import-radiogrammes docker-import-radiogrammes
+.PHONY: help install start stop restart build clear-cache cc test pest lint fix-cs phpcs phpcbf phpstan phpmd phpcpd psalm php-metrics qa-all before-commit db-create db-drop db-migration db-migrate db-fixtures db-entity db-reset db-setup import-radiogrammes table-count security check-deps update-deps docker-up docker-down docker-logs docker-ps docker-exec-db docker-build docker-restart validate-schema routes services translations
 
 # Colors
 GREEN = \033[0;32m
@@ -15,7 +15,7 @@ PHP = php
 NPM = npm
 DOCKER_COMPOSE = docker compose
 DOCKER_RUN = docker run
-PHPQA = jakzal/phpqa:php8.2
+PHPQA = jakzal/phpqa:php8.4
 PHPQA_RUN = $(DOCKER_RUN) --init --rm -v $(PWD):/project -w /project $(PHPQA)
 PEST = ./vendor/bin/pest
 
@@ -243,23 +243,21 @@ db-fixtures: ## Charge les fixtures
 		echo "$(YELLOW)⚠️ Le bundle DoctrineFixturesBundle n'est pas installé, étape ignorée.$(NC)"; \
 	fi
 
+db-setup: db-create db-migrate db-fixtures ## Crée et initialise la base de données
+
 db-entity: ## Génère les entités
 	$(CONSOLE) make:entity
 
 db-reset: db-drop db-create db-migrate ## Réinitialise la base de données
 	@$(MAKE) db-fixtures
 
-import-radiogrammes: ## Importe les radiogrammes avec une limite de mémoire augmentée (en local)
+import-radiogrammes: ## Importe les radiogrammes (make import-radiogrammes SITE=Gravelines [FILE=fichier.csv])
 	@echo "$(GREEN)📊 Importation des radiogrammes en local avec une limite de mémoire augmentée...$(NC)"
-	$(PHP) -d memory_limit=1024M bin/console app:import-radiogrammes
-
-docker-import-radiogrammes: ## Importe les radiogrammes avec une limite de mémoire augmentée (dans Docker)
-	@echo "$(GREEN)📊 Importation des radiogrammes dans Docker avec une limite de mémoire augmentée...$(NC)"
-	$(DOCKER_COMPOSE) exec frankenphp php -d memory_limit=1024M bin/console app:import-radiogrammes
+	$(PHP) -d memory_limit=1024M bin/console app:import-radiogrammes $(FILE) --site="$(SITE)"
 
 table-count: ## Affiche le nombre d'enregistrements dans une table
 	@echo "$(GREEN)📊 Comptage des enregistrements dans une table...$(NC)"
-	@TABLES=$$(docker exec wikiradio_mysql mysql -u root -proot wikiradio -e "SHOW TABLES;" | grep -v "Tables_in_" | sort); \
+	@TABLES=$$(docker exec db_wikiradio mariadb -u root db_wikiradio -e "SHOW TABLES;" | grep -v "Tables_in_" | sort); \
 	if [ -z "$$TABLES" ]; then \
 		echo "$(RED)❌ Aucune table trouvée dans la base de données.$(NC)"; \
 		exit 1; \
@@ -274,7 +272,7 @@ table-count: ## Affiche le nombre d'enregistrements dans une table
 	INDEX=0; \
 	for TABLE in $$TABLES; do \
 		if [ "$$INDEX" = "$$CHOICE" ]; then \
-			COUNT=$$(docker exec wikiradio_mysql mysql -u root -proot wikiradio -e "SELECT COUNT(*) FROM $${TABLE};" | grep -v "COUNT"); \
+			COUNT=$$(docker exec db_wikiradio mariadb -u root db_wikiradio -e "SELECT COUNT(*) FROM $${TABLE};" | grep -v "COUNT"); \
 			echo "$(GREEN)> $${COUNT} enregistrements dans la table \"$${TABLE}\"$(NC)"; \
 			break; \
 		fi; \
@@ -310,10 +308,6 @@ docker-ps: ## Liste les conteneurs Docker en cours d'exécution
 	@echo "$(GREEN)Liste des conteneurs Docker...$(NC)"
 	$(DOCKER_COMPOSE) -f compose.yaml ps
 
-docker-exec-php: ## Exécute un shell dans le conteneur PHP
-	@echo "$(GREEN)Connexion au conteneur FrankenPHP...$(NC)"
-	$(DOCKER_COMPOSE) -f compose.yaml exec frankenphp sh
-
 docker-exec-db: ## Exécute un shell dans le conteneur MySQL
 	@echo "$(GREEN)Connexion au conteneur MySQL...$(NC)"
 	$(DOCKER_COMPOSE) -f compose.yaml exec database bash
@@ -323,43 +317,6 @@ docker-build: ## Reconstruit les images Docker
 	$(DOCKER_COMPOSE) -f compose.yaml build
 
 docker-restart: docker-down docker-up ## Redémarre les conteneurs Docker
-
-docker-env: ## Copie le fichier .env.docker vers .env.local pour utiliser la configuration Docker
-	@echo "$(GREEN)Configuration de l'environnement Docker...$(NC)"
-	cp .env.docker .env.local
-	@echo "$(GREEN)Fichier .env.local créé avec la configuration Docker.$(NC)"
-
-docker-status-frankenphp: ## Vérifie si FrankenPHP fonctionne correctement
-	@echo "$(GREEN)Vérification du statut de FrankenPHP...$(NC)"
-	@if [ "$$($(DOCKER_COMPOSE) -f compose.yaml ps -q frankenphp 2>/dev/null)" ]; then \
-		if [ "$$(docker inspect -f {{.State.Running}} $$($(DOCKER_COMPOSE) -f compose.yaml ps -q frankenphp))" = "true" ]; then \
-			echo "$(GREEN)✅ FrankenPHP est en cours d'exécution$(NC)"; \
-			echo "$(GREEN)📊 Informations sur le conteneur:$(NC)"; \
-			docker inspect $$($(DOCKER_COMPOSE) -f compose.yaml ps -q frankenphp) | grep -E '"IPAddress"|"Status"|"StartedAt"|"Image"|"Name"' | sed 's/,//g' | sed 's/"//g' | sed 's/^ *//g'; \
-			echo "$(GREEN)🌐 Accès à l'application:$(NC)"; \
-			echo "   - HTTP: http://localhost:8080"; \
-			echo "$(GREEN)📋 Logs récents:$(NC)"; \
-			$(DOCKER_COMPOSE) -f compose.yaml logs --tail=10 frankenphp; \
-			echo "$(GREEN)💻 Pour voir tous les logs: make docker-logs$(NC)"; \
-		else \
-			echo "$(RED)❌ FrankenPHP est arrêté$(NC)"; \
-		fi; \
-	else \
-		echo "$(RED)❌ Le conteneur FrankenPHP n'existe pas$(NC)"; \
-		echo "$(YELLOW)Démarrez les conteneurs avec: make docker-up$(NC)"; \
-	fi
-
-docker-logs-frankenphp: ## Affiche les logs de FrankenPHP
-	@echo "$(GREEN)Affichage des logs de FrankenPHP...$(NC)"
-	$(DOCKER_COMPOSE) -f compose.yaml logs -f frankenphp
-
-docker-symfony-debug: ## Affiche les informations de débogage Symfony dans FrankenPHP
-	@echo "$(GREEN)Affichage des informations de débogage Symfony...$(NC)"
-	$(DOCKER_COMPOSE) -f compose.yaml exec frankenphp bin/console debug:router
-	@echo "\n$(GREEN)Informations sur le cache:$(NC)"
-	$(DOCKER_COMPOSE) -f compose.yaml exec frankenphp bin/console cache:pool:list
-	@echo "\n$(GREEN)Informations sur le serveur:$(NC)"
-	$(DOCKER_COMPOSE) -f compose.yaml exec frankenphp php -i | grep -E 'PHP Version|memory_limit|display_errors|error_reporting|date.timezone|opcache'
 
 ## —— 🧰 Outils utiles ——————————————————————————————————————
 validate-schema: ## Valide le schéma de la base de données

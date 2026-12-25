@@ -1,0 +1,166 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Boîte {{ boite.numero }}{% endblock %}
+
+{% block body %}
+{% set enCours = boite.empruntEnCours %}
+{% set emprunts = boite.emprunts|sort((a, b) => b.dateSortie <=> a.dateSortie) %}
+
+<a href="{{ path('app_boite_index') }}" class="back-link">← Retour aux boîtes</a>
+
+<header class="hero">
+    <div class="hero-title">
+        <h1>Boîte {{ boite.numero }}</h1>
+        <span class="badge-statut statut-{{ boite.statut }}">{{ boite.statutLabel }}</span>
+    </div>
+    <dl class="hero-facts">
+        <div><dt>Site</dt><dd>{{ boite.site }}</dd></div>
+        <div><dt>Travée</dt><dd>{{ boite.traversee ?: '—' }}</dd></div>
+        <div><dt>Armoire</dt><dd>{{ boite.armoire ?: '—' }}</dd></div>
+        <div><dt>Étagère</dt><dd>{{ boite.etagere ?: '—' }}</dd></div>
+        <div><dt>Soudures</dt><dd>{{ soudures|length }}</dd></div>
+    </dl>
+</header>
+
+<div class="box-layout">
+    <section class="info-panel">
+        {% if enCours %}
+            {% set ecart = date('today').diff(date(enCours.dateRetourPrevue)).days %}
+            <div class="panel-heading">
+                <h2>Emprunt en cours</h2>
+                {% if enCours.isEnRetard %}
+                    <span class="badge-statut statut-retard">En retard de {{ ecart }} jour(s)</span>
+                {% else %}
+                    <span class="badge-statut statut-en_cours">{{ ecart > 0 ? 'Retour dans ' ~ ecart ~ ' jour(s)' : 'Retour attendu aujourd\'hui' }}</span>
+                {% endif %}
+            </div>
+            <dl class="field-grid">
+                <div><dt>Emprunteur</dt><dd>{{ enCours.emprunteur }}</dd></div>
+                <div><dt>Entreprise</dt><dd>{{ enCours.entreprise ?: '—' }}</dd></div>
+                <div><dt>Campagne</dt><dd>
+                    {% if enCours.lot %}
+                        <a href="{{ path('app_lot_show', {id: enCours.lot.id}) }}">{{ enCours.lot.campagne.nom }}</a>
+                    {% else %}
+                        {{ enCours.campagne ? enCours.campagne.nom : '—' }}
+                    {% endif %}
+                </dd></div>
+                <div><dt>Sortie le</dt><dd>{{ enCours.dateSortie|date('d/m/Y') }}</dd></div>
+                <div><dt>Retour prévu</dt><dd>{{ enCours.dateRetourPrevue|date('d/m/Y') }}</dd></div>
+                <div><dt>Email</dt><dd>{{ enCours.emprunteurEmail ?: '—' }}</dd></div>
+                {% if enCours.commentaire %}
+                    <div class="field-wide"><dt>Commentaire</dt><dd>{{ enCours.commentaire }}</dd></div>
+                {% endif %}
+            </dl>
+            <form method="post" action="{{ path('app_boite_retourner', {id: boite.id}) }}" class="panel-footer">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('boite_retourner') }}">
+                <button type="submit" class="btn btn-primary">Marquer comme retournée</button>
+            </form>
+        {% else %}
+            <div class="panel-heading">
+                <h2>Sortir la boîte</h2>
+            </div>
+            <form method="post" action="{{ path('app_boite_sortir', {id: boite.id}) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('boite_sortir') }}">
+                <div class="form-group">
+                    <label for="lot_id">Lot (campagne et entreprise)</label>
+                    <select id="lot_id" name="lot_id">
+                        <option value="">Aucun</option>
+                        {% for l in lots %}
+                            <option value="{{ l.id }}">{{ l.campagne.nom }}, {{ l.entreprise }}{% if l.dateRetourPrevue %} (retour {{ l.dateRetourPrevue|date('d/m/Y') }}){% endif %}</option>
+                        {% endfor %}
+                    </select>
+                    <small class="muted">Avec un lot, les champs vides reprennent le responsable et la date limite du lot.</small>
+                </div>
+                <div class="sortie-grid">
+                    <div class="form-group">
+                        <label for="emprunteur">Emprunteur</label>
+                        <input type="text" id="emprunteur" name="emprunteur" maxlength="120">
+                    </div>
+                    <div class="form-group">
+                        <label for="entreprise">Entreprise</label>
+                        <input type="text" id="entreprise" name="entreprise" maxlength="180">
+                    </div>
+                    <div class="form-group">
+                        <label for="emprunteur_email">Email emprunteur</label>
+                        <input type="email" id="emprunteur_email" name="emprunteur_email" maxlength="180">
+                    </div>
+                    <div class="form-group">
+                        <label for="date_retour_prevue">Retour prévu</label>
+                        <input type="date" id="date_retour_prevue" name="date_retour_prevue">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="commentaire">Commentaire</label>
+                    <input type="text" id="commentaire" name="commentaire" maxlength="255">
+                </div>
+                <div class="panel-footer">
+                    <button type="submit" class="btn btn-primary">Sortir la boîte</button>
+                </div>
+            </form>
+        {% endif %}
+    </section>
+
+    <aside class="info-panel qr-panel">
+        <img src="{{ path('app_boite_qr', {id: boite.id}) }}" alt="QR code boîte {{ boite.numero }}" class="qr-image">
+        <strong>{{ boite.numero }}</strong>
+        <p class="muted">Le scan ouvre cette fiche.</p>
+        <a href="{{ path('app_boite_qr', {id: boite.id}) }}" class="btn btn-reset" download="boite-{{ boite.numero }}.png">Télécharger le QR code</a>
+    </aside>
+</div>
+
+<section class="section">
+    <h2>Soudures dans cette boîte</h2>
+    {% if soudures is empty %}
+        <div class="empty-state">Aucune soudure rattachée à cette boîte.</div>
+    {% else %}
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead>
+                <tr><th>Tranche</th><th>Système</th><th>Iso</th><th>Repère</th><th>Visite</th><th>Date</th><th></th></tr>
+            </thead>
+            <tbody>
+                {% for r in soudures %}
+                <tr>
+                    <td data-label="Tranche">{{ r.tranche }}{{ r.ligne }}{{ r.bigramme }}</td>
+                    <td data-label="Système">{{ r.systeme }}</td>
+                    <td data-label="Iso">{{ r.iso }}</td>
+                    <td data-label="Repère"><strong>{{ r.repere }}</strong></td>
+                    <td data-label="Visite">{{ r.visite }}</td>
+                    <td data-label="Date">{{ r.date ? r.date|date('m/Y') : '—' }}</td>
+                    <td class="row-actions"><a href="{{ path('app_radiogramme_show', {id: r.id}) }}" class="btn-small">Voir</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+
+<section class="section">
+    <h2>Historique des emprunts</h2>
+    {% if emprunts is empty %}
+        <div class="empty-state">Cette boîte n'a jamais été empruntée.</div>
+    {% else %}
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead>
+                <tr><th>Emprunteur</th><th>Entreprise</th><th>Campagne</th><th>Sortie</th><th>Retour prévu</th><th>Retourné le</th><th>Statut</th></tr>
+            </thead>
+            <tbody>
+                {% for e in emprunts %}
+                <tr>
+                    <td data-label="Emprunteur">{{ e.emprunteur }}</td>
+                    <td data-label="Entreprise">{{ e.entreprise ?: '—' }}</td>
+                    <td data-label="Campagne">{{ e.campagne ? e.campagne.nom : '—' }}</td>
+                    <td data-label="Sortie">{{ e.dateSortie|date('d/m/Y') }}</td>
+                    <td data-label="Retour prévu">{{ e.dateRetourPrevue|date('d/m/Y') }}</td>
+                    <td data-label="Retourné le">{{ e.dateRetourEffective ? e.dateRetourEffective|date('d/m/Y') : '—' }}</td>
+                    <td data-label="Statut"><span class="badge-statut {{ e.isRetourne ? 'statut-terminee' : (e.isEnRetard ? 'statut-retard' : 'statut-en_cours') }}">{{ e.statutLabel }}</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

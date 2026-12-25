@@ -15,6 +15,50 @@ use Symfony\Component\Console\Exception\RuntimeException;
 
 class ImportDataService
 {
+    /**
+     * Correspondance entre les en-têtes de colonnes des fichiers sources
+     * (hétérogènes selon les sites et les travées) et les clés canoniques
+     * attendues par le service. La clé est l'en-tête normalisé : minuscules,
+     * sans accents ni espaces.
+     */
+    private const COLUMN_ALIASES = [
+        'tranche' => 'tranche',
+        'tr' => 'tranche',
+        'systeme' => 'systeme',
+        'system' => 'systeme',
+        'se' => 'systeme',
+        'ligne' => 'ligne',
+        'bigramme' => 'bigramme',
+        'pp' => 'pp',
+        'iso' => 'iso',
+        'repere' => 'repere',
+        'soudure' => 'repere',
+        'visite' => 'visite',
+        'traversee' => 'traversee',
+        'travee' => 'traversee',
+        'trav' => 'traversee',
+        'armoire' => 'armoire',
+        'arm' => 'armoire',
+        'etagere' => 'etagere',
+        'etag' => 'etagere',
+        'boite' => 'boite',
+        'oi' => 'oi',
+        'date' => 'date',
+        'rf' => 'rf',
+        'ips' => 'isIps',
+        'qs' => 'isQs',
+        'cpp' => 'cpp',
+        'csp' => 'csp',
+        'commande' => 'commande',
+        'cmd' => 'commande',
+        'titulaire' => 'titulaire',
+        'societe' => 'titulaire',
+        'observation' => 'observation',
+        'observations' => 'observation',
+        'commentaire' => 'observation',
+        'commentaires' => 'observation',
+    ];
+
     private EntityManagerInterface $entityManager;
     private array $errorRecords = [];
     private array $errorTypes = [];
@@ -27,7 +71,7 @@ class ImportDataService
         $this->entityManager = $doctrine->getManager();
     }
 
-    public function importData(string $folder, array $filenames, SymfonyStyle $style): void
+    public function importData(string $folder, array $filenames, SymfonyStyle $style, string $site): void
     {
         // Mise en place d'un style
         $style->title('Importation de la base de données des radiogrammes');
@@ -94,9 +138,23 @@ class ImportDataService
                 ->setHeaderOffset(offset: 0)
             ;
 
+            // Normaliser les en-têtes hétérogènes vers les clés canoniques
+            $columnMap = $this->buildColumnMap($reader->getHeader());
+            $ignoredColumns = array_diff($reader->getHeader(), array_keys($columnMap));
+            if ($ignoredColumns !== []) {
+                $style->note(sprintf(
+                    '%s : %d colonnes mappées, colonnes ignorées : %s',
+                    $filename,
+                    count($columnMap),
+                    implode(', ', $ignoredColumns)
+                ));
+            }
+
             // Boucler sur chaque ligne du fichier CSV
             foreach ($reader->getRecords() as $index => $record) {
                 $processedCount++;
+                $record = $this->remapRecord($record, $columnMap);
+                $record['site'] = $site;
 
                 try {
                     // S'assurer que l'EntityManager est ouvert
@@ -144,7 +202,11 @@ class ImportDataService
                     $result = $this->createOrUpdateRadiogramme($record);
 
                     // Ajouter le radiogramme à la liste pour insertion par lots
-                    $radiogrammesToInsert[] = $result['radiogramme'];
+                    // (on garde le record source pour diagnostiquer un échec de lot)
+                    $radiogrammesToInsert[] = [
+                        'record' => $record,
+                        'radiogramme' => $result['radiogramme'],
+                    ];
 
                     // Mettre à jour les compteurs
                     if ($result['isNew']) {
@@ -273,30 +335,214 @@ class ImportDataService
     }
 
     /**
+     * Convertit une valeur de date hétérogène (déc.-21, févr.-22, mars-23,
+     * fev-23, 82, 1987, d/m/Y...) en DateTime.
+     *
+     * @return array{0: ?\DateTime, 1: bool} [date convertie, erreur de format]
+     */
+    private function parseDateValue(string $dateString): array
+    {
+        $date = null;
+        $dateError = false;
+
+        // Normaliser : minuscules, sans accents (dec, fevr, aout...)
+        $normalizedDate = mb_strtolower(trim($dateString));
+        $nfd = \Normalizer::normalize($normalizedDate, \Normalizer::FORM_D);
+        if ($nfd !== false) {
+            $normalizedDate = (string) preg_replace('/\p{Mn}+/u', '', $nfd);
+        } else {
+            $transliterated = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $normalizedDate);
+            if ($transliterated !== false) {
+                $normalizedDate = $transliterated;
+            }
+        }
+        // Nettoyer les apostrophes résiduelles (translitération BSD type f'evr)
+        $normalizedDate = str_replace(["'", '’', '‘'], '', $normalizedDate);
+
+        // Format "mois[-. /]année" : déc.-21, févr.-22, mars-23, fev-23, janv 2019...
+        if (preg_match('/^([a-z]+)\.?[\s\-\/]+\.?(\d{2,4})$/', $normalizedDate, $matches)) {
+            $moisFr = [
+                'jan' => '01', 'janv' => '01', 'janvier' => '01',
+                'fev' => '02', 'fevr' => '02', 'feb' => '02', 'fevrier' => '02',
+                'mar' => '03', 'mars' => '03',
+                'avr' => '04', 'avri' => '04', 'avril' => '04',
+                'mai' => '05',
+                'jun' => '06', 'juin' => '06',
+                'jul' => '07', 'juil' => '07', 'juillet' => '07',
+                'aou' => '08', 'aout' => '08',
+                'sep' => '09', 'sept' => '09', 'septembre' => '09',
+                'oct' => '10', 'octo' => '10', 'octobre' => '10',
+                'nov' => '11', 'nove' => '11', 'novembre' => '11',
+                'dec' => '12', 'dece' => '12', 'decembre' => '12',
+            ];
+
+            $moisNum = $moisFr[$matches[1]] ?? null;
+            if ($moisNum !== null) {
+                $annee = (int) $matches[2];
+                if ($annee < 100) {
+                    // Règle métier : les films vont des années 80 à aujourd'hui
+                    $annee += $annee > 50 ? 1900 : 2000;
+                }
+                try {
+                    $date = new \DateTime("$annee-$moisNum-01");
+                } catch (\Exception $e) {
+                    $dateError = true;
+                    error_log("Impossible de convertir la date au format mois-année: {$dateString} - Erreur: " . $e->getMessage());
+                }
+            } else {
+                $dateError = true;
+                error_log("Mois non reconnu dans la date: {$dateString}");
+            }
+        }
+        // Vérifier si la date est juste une année à 2 chiffres (comme "82" pour 1982)
+        elseif (is_numeric($dateString) && strlen($dateString) == 2) {
+            // Convertir en année complète (19xx)
+            $year = 1900 + (int)$dateString;
+            try {
+                $date = new \DateTime($year . '-01-01');
+            } catch (\Exception $e) {
+                $dateError = true;
+                error_log("Impossible de convertir l'année à 2 chiffres: {$dateString} - Erreur: " . $e->getMessage());
+            }
+        }
+        // Numéro de série Excel (ex : 45658 ≈ 24/12/2024) — base 1899-12-30
+        elseif (is_numeric($dateString) && (int) $dateString >= 29000 && (int) $dateString <= 80000) {
+            try {
+                $date = (new \DateTime('1899-12-30'))->modify('+' . (int) $dateString . ' days');
+            } catch (\Exception $e) {
+                $dateError = true;
+                error_log("Impossible de convertir le numéro de série Excel: {$dateString} - Erreur: " . $e->getMessage());
+            }
+        }
+        // Vérifier si la date est juste une année à 4 chiffres
+        elseif (is_numeric($dateString) && strlen($dateString) == 4) {
+            try {
+                $date = new \DateTime($dateString . '-01-01');
+            } catch (\Exception $e) {
+                $dateError = true;
+                error_log("Impossible de convertir l'année à 4 chiffres: {$dateString} - Erreur: " . $e->getMessage());
+            }
+        } else {
+            // Formats de date à essayer dans l'ordre
+            $dateFormats = [
+                'd/m/Y', // Format français (31/12/2023)
+                'Y-m-d',  // Format ISO (2023-12-31)
+                'd-m-Y',  // Format avec tirets (31-12-2023)
+                'Y/m/d',  // Format avec slashes inversés (2023/12/31)
+                'j/n/Y',  // Format sans zéros (1/1/2023)
+                'j-n-Y',  // Format sans zéros avec tirets (1-1-2023)
+            ];
+
+            $dateConverted = false;
+
+            // Essayer chaque format jusqu'à ce qu'un fonctionne
+            foreach ($dateFormats as $format) {
+                $dateObj = \DateTime::createFromFormat($format, $dateString);
+                $parseErrors = $dateObj !== false ? $dateObj->getLastErrors() : null;
+                if ($dateObj !== false && ($parseErrors === false || array_sum($parseErrors) === 0)) {
+                    $date = $dateObj;
+                    $dateConverted = true;
+                    break;
+                }
+            }
+
+            // Si aucun format n'a fonctionné, essayer la méthode standard
+            if (!$dateConverted) {
+                try {
+                    $date = new \DateTime($dateString);
+                    $dateConverted = true;
+                } catch (\Exception $e) {
+                    // Enregistrer l'erreur pour le débogage
+                    $dateError = true;
+                    error_log("Impossible de convertir la date: {$dateString} - Erreur: " . $e->getMessage());
+                }
+            }
+        }
+
+        return [$date, $dateError];
+    }
+
+    /**
      * Génère la valeur unique à partir d'un enregistrement
      */
     private function generateUniqueValueFromRecord(array $record): string
     {
         // La logique doit correspondre exactement à celle de l'entité Radiogramme::getUniqueValue()
+        // La date est parsée avec le même parseDateValue() que createOrUpdateRadiogramme()
         $year = '';
         if (!empty($record['date'])) {
-            try {
-                $date = new \DateTime($record['date']);
+            [$date] = $this->parseDateValue($record['date']);
+            if ($date !== null) {
                 $year = $date->format('Y');
-            } catch (\Exception $e) {
-                // Si la conversion échoue, on laisse l'année vide
             }
         }
 
-        return ($record['tranche'] ?? '') . '-' .
+        // Majuscules : la collation MySQL est insensible à la casse, la déduplication PHP doit l'être aussi
+        return mb_strtoupper(($record['site'] ?? '') . '-' .
+               ($record['tranche'] ?? '') . '-' .
                ($record['systeme'] ?? '') . '-' .
                ($record['ligne'] ?? '') . '-' .
                ($record['bigramme'] ?? '') . '-' .
                ($record['iso'] ?? '') . '-' .
                ($record['repere'] ?? '') . '-' .
                ($record['visite'] ?? '') . '-' .
-               $year
+               $year)
         ;
+    }
+
+    /**
+     * Construit la table de correspondance en-tête du fichier => clé canonique
+     * à partir des en-têtes réels du fichier CSV.
+     *
+     * @param string[] $headers
+     * @return array<string, string>
+     */
+    private function buildColumnMap(array $headers): array
+    {
+        $map = [];
+        foreach ($headers as $header) {
+            $canonical = self::COLUMN_ALIASES[$this->normalizeHeader($header)] ?? null;
+            if ($canonical !== null) {
+                $map[$header] = $canonical;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Normalise un en-tête : minuscules, sans accents ni espaces superflus
+     */
+    private function normalizeHeader(string $header): string
+    {
+        $header = mb_strtolower(trim($header));
+        $nfd = \Normalizer::normalize($header, \Normalizer::FORM_D);
+        if ($nfd !== false) {
+            $header = (string) preg_replace('/\p{Mn}+/u', '', $nfd);
+        }
+
+        // Ne garder que lettres et chiffres (ponctuation, espaces, apostrophes ignorés)
+        return preg_replace('/[^a-z0-9]+/', '', $header) ?? $header;
+    }
+
+    /**
+     * Renomme les clés d'un enregistrement selon la table de correspondance
+     * et ignore les colonnes non reconnues.
+     *
+     * @param array<string, mixed> $record
+     * @param array<string, string> $columnMap
+     * @return array<string, mixed>
+     */
+    private function remapRecord(array $record, array $columnMap): array
+    {
+        $normalized = [];
+        foreach ($record as $key => $value) {
+            if (isset($columnMap[$key])) {
+                $normalized[$columnMap[$key]] = is_string($value) ? trim($value) : $value;
+            }
+        }
+
+        return $normalized;
     }
 
     /**
@@ -389,90 +635,7 @@ class ImportDataService
         $dateError = false;
 
         if (!empty($dateString)) {
-            // Vérifier si la date est au format "mois-année" comme "déc.-21"
-            if (preg_match('/^([a-zéû]+)\.-(\d{2})$/i', $dateString, $matches)) {
-                // Conversion des mois en français vers numérique
-                $moisFr = [
-                    'jan' => '01', 'fév' => '02', 'mar' => '03', 'avr' => '04',
-                    'mai' => '05', 'juin' => '06', 'juil' => '07', 'aoû' => '08',
-                    'sep' => '09', 'oct' => '10', 'nov' => '11', 'déc' => '12'
-                ];
-
-                $mois = strtolower(substr($matches[1], 0, 3));
-                if (isset($moisFr[$mois])) {
-                    $moisNum = $moisFr[$mois];
-                    $annee = '20' . $matches[2]; // Supposer que c'est 2000+
-                    try {
-                        $date = new \DateTime("$annee-$moisNum-01");
-                    } catch (\Exception $e) {
-                        $dateError = true;
-                        error_log("Impossible de convertir la date au format mois-année: {$dateString} - Erreur: " . $e->getMessage());
-                    }
-                } else {
-                    $dateError = true;
-                    error_log("Mois non reconnu dans la date: {$dateString}");
-                }
-            }
-            // Vérifier si la date est juste une année à 2 chiffres (comme "82" pour 1982)
-            elseif (is_numeric($dateString) && strlen($dateString) == 2) {
-                // Convertir en année complète (19xx)
-                $year = 1900 + (int)$dateString;
-                try {
-                    $date = new \DateTime($year . '-01-01');
-                } catch (\Exception $e) {
-                    $dateError = true;
-                    error_log("Impossible de convertir l'année à 2 chiffres: {$dateString} - Erreur: " . $e->getMessage());
-                }
-            }
-            // Vérifier si la date est juste une année à 4 chiffres
-            elseif (is_numeric($dateString) && strlen($dateString) == 4) {
-                try {
-                    $date = new \DateTime($dateString . '-01-01');
-                } catch (\Exception $e) {
-                    $dateError = true;
-                    error_log("Impossible de convertir l'année à 4 chiffres: {$dateString} - Erreur: " . $e->getMessage());
-                }
-            } else {
-                // Formats de date à essayer dans l'ordre
-                $dateFormats = [
-                    'd/m/Y', // Format français (31/12/2023)
-                    'Y-m-d',  // Format ISO (2023-12-31)
-                    'd-m-Y',  // Format avec tirets (31-12-2023)
-                    'Y/m/d',  // Format avec slashes inversés (2023/12/31)
-                    'j/n/Y',  // Format sans zéros (1/1/2023)
-                    'j-n-Y',  // Format sans zéros avec tirets (1-1-2023)
-                ];
-
-                $dateConverted = false;
-
-                // Essayer chaque format jusqu'à ce qu'un fonctionne
-                foreach ($dateFormats as $format) {
-                    $dateObj = \DateTime::createFromFormat($format, $dateString);
-                    if ($dateObj !== false && !array_sum($dateObj->getLastErrors())) {
-                        $date = $dateObj;
-                        $dateConverted = true;
-                        break;
-                    }
-                }
-
-                // Si aucun format n'a fonctionné, essayer la méthode standard
-                if (!$dateConverted) {
-                    try {
-                        $date = new \DateTime($dateString);
-                        $dateConverted = true;
-                    } catch (\Exception $e) {
-                        // Enregistrer l'erreur pour le débogage
-                        $dateError = true;
-                        error_log("Impossible de convertir la date: {$dateString} - Erreur: " . $e->getMessage());
-                    }
-                }
-
-                // Si la date n'a pas pu être convertie, on peut la logger pour analyse
-                if (!$dateConverted) {
-                    $dateError = true;
-                    error_log("Format de date non reconnu: {$dateString} pour le radiogramme {$record['tranche']}");
-                }
-            }
+            [$date, $dateError] = $this->parseDateValue($dateString);
         }
 
         // Si la date est invalide, ajouter à la table des erreurs au lieu d'importer
@@ -481,15 +644,21 @@ class ImportDataService
         }
 
         // Définir les propriétés du radiogramme
-        // Convertir explicitement tranche en entier
+        // tranche doit être numérique : les lignes de commentaire ou les
+        // valeurs aberrantes partent dans la table des erreurs
+        if (!isset($record['tranche']) || !is_numeric($record['tranche'])) {
+            throw new \Exception('Tranche invalide ou non numérique: ' . ($record['tranche'] ?? 'vide'));
+        }
+        $radiogramme->setSite($record['site']);
         $radiogramme->setTranche((int) $record['tranche']);
-        $radiogramme->setSysteme($record['systeme']);
+        $radiogramme->setSysteme($record['systeme'] ?? '');
         $radiogramme->setLigne($record['ligne'] ?? null);
         $radiogramme->setBigramme($record['bigramme'] ?? null);
+        $radiogramme->setPp($record['pp'] ?? null);
         $radiogramme->setIso($record['iso'] ?? null);
-        $radiogramme->setRepere($record['repere']);
+        $radiogramme->setRepere($record['repere'] ?? null);
         $radiogramme->setVisite($record['visite'] ?? null);
-        $radiogramme->setTraversee($record['traversee']);
+        $radiogramme->setTraversee($record['traversee'] ?? '');
         $radiogramme->setArmoire($record['armoire'] ?? null);
         $radiogramme->setEtagere($record['etagere'] ?? null);
         $radiogramme->setBoite($record['boite'] ?? null);
@@ -591,6 +760,8 @@ class ImportDataService
                     // Créer une nouvelle entité RadiogrammeError
                     $radiogrammeError = new RadiogrammeError();
 
+                    $radiogrammeError->setSite($record['site'] ?? '');
+
                     // Gérer correctement le champ tranche qui doit être un int non-null
                     if (isset($record['tranche']) && $record['tranche'] !== null && $record['tranche'] !== '') {
                         $radiogrammeError->setTranche((int) $record['tranche']);
@@ -611,6 +782,7 @@ class ImportDataService
 
                     $radiogrammeError->setLigne($record['ligne'] ?? null);
                     $radiogrammeError->setBigramme($record['bigramme'] ?? null);
+                    $radiogrammeError->setPp($record['pp'] ?? null);
                     $radiogrammeError->setIso($record['iso'] ?? null);
 
                     // Gérer le champ repere qui ne peut pas être null
@@ -756,15 +928,17 @@ class ImportDataService
     }
 
     /**
-     * Insère les radiogrammes par lots pour optimiser la mémoire
+     * Insère les radiogrammes par lots pour optimiser la mémoire.
+     * En cas d'échec du lot, chaque enregistrement est retenté isolément
+     * pour identifier et enregistrer précisément les lignes fautives.
      *
-     * @param array<Radiogramme> $radiogrammes Liste des radiogrammes à insérer
+     * @param array<array{record: array<string, mixed>, radiogramme: Radiogramme}> $items
      * @param SymfonyStyle $style Interface pour afficher la progression
      * @param ProgressBar|null $progressBar Barre de progression (optionnelle)
      */
-    private function bulkInsertRadiogrammes(array $radiogrammes, SymfonyStyle $style, ?ProgressBar $progressBar = null): void
+    private function bulkInsertRadiogrammes(array $items, SymfonyStyle $style, ?ProgressBar $progressBar = null): void
     {
-        if (empty($radiogrammes)) {
+        if (empty($items)) {
             return;
         }
 
@@ -774,8 +948,8 @@ class ImportDataService
                 $this->resetEntityManager();
             }
 
-            foreach ($radiogrammes as $radiogramme) {
-                $this->entityManager->persist($radiogramme);
+            foreach ($items as $item) {
+                $this->entityManager->persist($item['radiogramme']);
             }
 
             $this->entityManager->flush();
@@ -784,14 +958,22 @@ class ImportDataService
             // Libérer la mémoire explicitement
             gc_collect_cycles();
         } catch (\Exception $e) {
-            if ($progressBar) {
-                $progressBar->setMessage('Erreur lors de l\'insertion: ' . $e->getMessage());
-            } else {
-                $style->warning('Erreur lors de l\'insertion: ' . $e->getMessage());
+            // Le lot a échoué : insertion isolée de chaque enregistrement
+            $this->resetEntityManager();
+            $bar = $progressBar ?? $style->createProgressBar();
+
+            foreach ($items as $item) {
+                try {
+                    $this->entityManager->persist($item['radiogramme']);
+                    $this->entityManager->flush();
+                } catch (\Exception $itemException) {
+                    $this->handleImportError($item['record'], $itemException, $bar);
+                    $this->resetEntityManager();
+                }
             }
 
-            // Réinitialiser l'EntityManager en cas d'erreur
-            $this->resetEntityManager();
+            $this->entityManager->clear();
+            gc_collect_cycles();
         }
     }
 }

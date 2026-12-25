@@ -1,190 +1,143 @@
 # WikiRadio
 
 <div align="center">
-  <img src="https://img.shields.io/badge/Symfony-7.2-green" alt="Symfony 7.2">
-  <img src="https://img.shields.io/badge/PHP-8.2+-blue" alt="PHP 8.2+">
+  <img src="https://img.shields.io/badge/Symfony-8.2-green" alt="Symfony 8.2">
+  <img src="https://img.shields.io/badge/PHP-8.4+-blue" alt="PHP 8.4+">
+  <img src="https://img.shields.io/badge/MariaDB-13-blue" alt="MariaDB 13">
   <img src="https://img.shields.io/badge/License-Proprietary-red" alt="License">
-  <img src="https://img.shields.io/badge/Docker-Ready-blue" alt="Docker Ready">
-  <img src="https://img.shields.io/badge/FrankenPHP-Powered-purple" alt="FrankenPHP">
 </div>
 
 <div align="center">
-  <h3>Système de gestion des archives radiographiques pour centrales nucléaires</h3>
+  <h3>Système de gestion des archives de films radiographiques (centrales nucléaires)</h3>
 </div>
 
 ---
 
-## 📋 Table des Matières
+## Présentation
 
-- [Présentation](#présentation)
-- [Fonctionnalités](#fonctionnalités)
-- [Technologies](#technologies)
-- [Prérequis](#prérequis)
-- [Installation](#installation)
-- [Utilisation](#utilisation)
-- [Structure du Projet](#structure-du-projet)
-- [Tests](#tests)
-- [Contribution](#contribution)
-- [Licence](#licence)
-- [Contact](#contact)
+WikiRadio gère l'inventaire des radiogrammes (clichés de soudures) archivés en boîtes. À chaque arrêt de tranche ou programme de maintenance, des tirs radio sont réalisés : l'application permet de constituer la liste des soudures à tirer et d'éditer le PDF remis aux entreprises (localisation + numéro de boîte), puis de suivre la sortie et le retour physique des boîtes aux archives.
 
-## 🔍 Présentation
+## Fonctionnalités
 
-**WikiRadio** est une application web moderne conçue pour la gestion des archives de films radiographiques dans les centrales nucléaires. Cette plateforme permet de suivre efficacement l'inventaire, les emprunts et les restitutions des boîtes de radiogrammes, assurant ainsi une traçabilité complète des films radiographiques.
+- **Import de données** : fichiers CSV et Excel (`.xls`/`.xlsx`) hétérogènes — normalisation des en-têtes, déduplication par clé composite, journal des rejets
+- **Recherche** : liste paginée de radiogrammes avec filtres (site, tranche, système, visite, année, repère, iso, boîte, travée, armoire) — URLs partageables
+- **Panier** : cumul de soudures au fil des recherches puis affectation à une campagne
+- **Campagnes de tir** : listes ordonnées de soudures, réparties en lots (un par entreprise, selon la LAE)
+- **Lots** : responsable société, date limite de retour, PDF, sorties et retours de boîtes, demande de restitution
+- **Boîtes** : registre synchronisé depuis les radiogrammes, fiche avec QR code, sorties/retours
+- **QR codes** : étiquettes imprimables en PDF (par localisation) — le scan ouvre la fiche boîte
+- **Relances** : emails automatiques pour les emprunts en retard (emprunteur + récap admins)
+- **Journal d'audit** : historique des sorties, retours et actions sur les campagnes
+- **Dashboard** : compteurs réels + emprunts en retard + emprunts en cours
 
-## ✨ Fonctionnalités
+## Stack
 
-- **Gestion complète des archives** : Opérations CRUD (Création, Lecture, Mise à jour, Suppression) sur la base de données des films radiographiques
-- **Suivi par QR Code** : Traçabilité des sorties et restitutions de boîtes de radiogrammes via système de QR Code
-- **Système de notifications** : Envoi automatique d'emails de relance lorsqu'une boîte est empruntée au-delà d'une durée configurable
-- **Tableau de bord** : Vue d'ensemble des archives disponibles et empruntées
-- **Gestion des utilisateurs** : Contrôle des accès et des permissions pour le personnel autorisé
-- **Historique des mouvements** : Journalisation complète des emprunts et restitutions pour audit
+- Symfony 8.2 / PHP 8.4+, Doctrine ORM, Twig, Asset Mapper
+- MariaDB 13, phpMyAdmin, Mailpit (dev)
+- dompdf (PDF), endroid/qr-code, league/csv, PhpSpreadsheet
+- Pest (tests), PHPStan/Psalm/PHPCS via `jakzal/phpqa`
 
-## 🛠️ Technologies
+## Prérequis
 
-- **Backend** : Symfony 7.2, PHP 8.2+
-- **Base de données** : MySQL 8.0
-- **Cache** : Redis
-- **Serveur Web** : FrankenPHP (basé sur Caddy)
-- **Conteneurisation** : Docker & Docker Compose
-- **Outils de développement** : Makefile, Composer, Pest/PHPUnit
-- **Qualité de code** : PHPStan, Psalm, PHP_CodeSniffer (PSR-12)
-- **Emails** : Intégration avec Mailhog pour les tests
+- PHP 8.4+ avec Composer, Symfony CLI
+- Docker + Docker Compose (MariaDB, phpMyAdmin, Mailpit)
+- Make
 
-## 📋 Prérequis
-
-- Docker et Docker Compose
-- Make (pour utiliser le Makefile)
-- Git
-
-## 🚀 Installation
-
-1. Clonez le dépôt :
+## Installation
 
 ```bash
-git clone https://github.com/votre-organisation/wikiradio.git
-cd wikiradio
+make docker-up     # MariaDB + phpMyAdmin + Mailpit
+make install       # composer install
+make db-setup      # crée la BDD + migrations
+symfony serve      # → https://127.0.0.1:8000
 ```
 
-2. Lancez l'environnement Docker :
+Créer le premier utilisateur :
 
 ```bash
-make docker-up
+bin/console app:create-user admin@exemple.fr --password='MotDePasse' --role=ROLE_ADMIN
 ```
 
-3. Installez les dépendances :
+Services dev :
+
+| Service | URL |
+|---|---|
+| Application | `https://127.0.0.1:8000` |
+| phpMyAdmin | `http://localhost:8080` |
+| Mailpit | `http://localhost:8025` (SMTP `:1025`) |
+
+## Import des données
+
+Déposez les fichiers dans `datas/` (gitignoré — CSV et `.xls` dans des sous-dossiers sont scannés récursivement) :
 
 ```bash
-make install
+bin/console app:import-radiogrammes --site=PEN                    # tout le dossier
+bin/console app:import-radiogrammes TR1TRAVEE1/fichier.xls -s PEN # un fichier
+make import-radiogrammes SITE=PEN                                 # via Make
+bin/console app:sync-boites                                       # régénère le registre des boîtes
 ```
 
-4. Configurez la base de données :
+Le site est **obligatoire** (absent des fichiers) — il préfixe la clé de déduplication pour une exploitation multi-sites.
+
+Les lignes rejetées atterrissent dans `radiogrammes_errors` :
 
 ```bash
-make db-setup
+bin/console app:export-radiogramme-errors -o exports/erreurs.csv
+bin/console app:clean-radiogramme-errors --dry-run
 ```
 
-5. Accédez à l'application :
+## Relances
 
-```
-http://localhost:8080
-```
+Pour chaque lot dont des boîtes sont sorties : demande de restitution à J-7, rappel à J, puis chaque semaine de retard. Le responsable société reçoit le message, le créateur de la campagne est en copie. La page Relances (menu) liste les boîtes sorties et permet une relance manuelle. La page du lot affiche aussi l'historique de ses envois.
 
-## 💻 Utilisation
-
-Le Makefile fournit de nombreuses commandes utiles pour le développement :
+L'envoi automatique a lieu à 7 h (Europe/Paris) par Symfony Scheduler. Un processus doit tourner en permanence :
 
 ```bash
-# Démarrer l'environnement Docker
-make docker-up
-
-# Arrêter l'environnement Docker
-make docker-down
-
-# Vérifier le statut de FrankenPHP
-make docker-status-frankenphp
-
-# Voir les logs de FrankenPHP
-make docker-logs-frankenphp
-
-# Exécuter les tests
-make tests
-
-# Vérifier la qualité du code avant un commit
-make before-commit
+symfony console messenger:consume scheduler_default
 ```
 
-## 📁 Structure du Projet
+En développement, `symfony serve` le lance (voir `.symfony.local.yaml`). En production, il faut le confier à un superviseur (systemd, supervisor).
+
+## Commandes utiles
+
+```bash
+bin/console app:send-loan-reminders [--dry-run]   # relances dues, envoyées aussi à 7 h par le planificateur
+bin/console app:sync-boites                       # resynchronise boîtes ↔ radiogrammes
+bin/console app:create-user email@x.fr            # nouvel utilisateur
+make table-count                                  # comptage par table dans le conteneur
+make before-commit                                # chaîne qualité → TODO-BEFORE-COMMIT.md
+```
+
+## Structure
 
 ```text
-wikiradio/
-├── bin/                  # Exécutables et scripts
-├── config/               # Configuration de l'application
-├── data/                 # Donnés d'entrée brut 
-│   ├── TR1TRAVEE1/       # Films radiographiques de la tranche 1 dans la travée 1
-│     ├── Fichier xls     # Données brut des films radiographiques à importer dans la BDD.
-│   │── TR1TRAVEE2/       # Films radiographiques de la tranche 1 dans la travée 2
-│   │── TR1TRAVEE3/       # Films radiographiques de la tranche 1 dans la travée 3
-│   │── TR1TRAVEE4/       # Films radiographiques de la tranche 1 dans la travée 4
-├── docker/               # Configuration Docker
-├── public/               # Point d'entrée web
-├── src/                  # Code source de l'application
-│   ├── Controller/       # Contrôleurs
-│   ├── Entity/           # Entités et modèles
-│   ├── Repository/       # Accès aux données
-│   └── Service/          # Services métier
-├── templates/            # Templates Twig
-├── tests/                # Tests automatisés
-├── var/                  # Fichiers temporaires et cache
-├── vendor/               # Dépendances (géré par Composer)
-├── .env                  # Variables d'environnement
-├── composer.json         # Gestion des dépendances
-├── docker-compose.yml    # Configuration Docker Compose
-└── Makefile              # Automatisation des tâches
+datas/                  # fichiers sources (gitignoré) : *.csv + TR*/ **/*.xls
+src/
+├── Command/            # import, erreurs, boîtes, relances, utilisateurs
+├── Controller/         # Home, Radiogramme, Panier, Campagne, Lot, Boîte, Mouvement, Security
+├── Entity/             # Radiogramme, RadiogrammeError, User, Campagne, Lot, CampagneSoudure, Boite, Emprunt, Mouvement
+├── Repository/         # requêtes métier
+└── Services/           # ImportDataService, BasketService, AuditLogger
+templates/              # Twig sur mesure (base + pages métier + gabarits PDF)
 ```
 
-## 🧪 Tests
-
-Le projet utilise Pest, un framework de tests moderne pour PHP :
+## Tests
 
 ```bash
-# Exécuter tous les tests
-make tests
-
-# Exécuter uniquement les tests unitaires
-./vendor/bin/pest --group=unit
-
-# Exécuter uniquement les tests fonctionnels
-./vendor/bin/pest --group=feature
+bin/console doctrine:database:create --env=test   # une seule fois
+vendor/bin/pest -c phpunit.dist.xml
 ```
 
-## 👥 Contribution
+Les tests recréent le schéma de la base `db_wikiradio_test`.
 
-Les contributions sont les bienvenues ! Pour contribuer :
+## Points métier
 
-1. Forkez le projet
-2. Créez une branche pour votre fonctionnalité (`git checkout -b feature/amazing-feature`)
-3. Committez vos changements (`git commit -m 'Add some amazing feature'`)
-4. Poussez vers la branche (`git push origin feature/amazing-feature`)
-5. Ouvrez une Pull Request
+- **Lot** : sa date limite de retour est comprise entre le début et la fin de la campagne ; passée cette date, plus aucune sortie n'est possible
+- **Tranche** : seules les valeurs numériques sont acceptées (convention EDF : 0-9, dont `9` = communs) ; les lignes sans tranche ou avec libellé partent dans `radiogrammes_errors`
+- **Boîte** : aujourd'hui une boîte peut contenir plusieurs soudures et une soudure plusieurs boîtes ; objectif long terme « 1 soudure = 1 boîte » avec index lettré (`5001`, `5001-a`)
+- **Liaison soudure↔boîte** : logique (numéro) pour l'instant — normalisation FK prévue
+- **`oi`, `rf`, `cpp`, `csp`** : champs importés, sémantique à documenter
 
-Veuillez vous assurer que votre code respecte les normes de qualité en exécutant `make before-commit` avant de soumettre votre contribution.
+## Licence
 
-## 📄 Licence
-
-Ce projet est sous licence propriétaire. Tous droits réservés.
-
-## 📞 Contact
-
-Pour toute question ou suggestion, n'hésitez pas à nous contacter :
-
-- **Email** : <contact@example.com>
-- **Site Web** : <https://www.example.com>
-- **GitHub** : <https://github.com/votre-organisation>
-
----
-
-<div align="center">
-  <p>Développé avec ❤️ par Votre Équipe</p>
-</div>
+Propriétaire — usage interne.

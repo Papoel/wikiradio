@@ -16,10 +16,13 @@ class RadiogrammeError
     #[ORM\Column]
     private ?int $id = null;
 
+    #[ORM\Column(length: 50)]
+    private ?string $site = null;
+
     #[ORM\Column]
     private ?int $tranche = null;
 
-    #[ORM\Column(length: 3)]
+    #[ORM\Column(length: 12)]
     private ?string $systeme = null;
 
     #[ORM\Column(length: 255, nullable: true)]
@@ -28,16 +31,19 @@ class RadiogrammeError
     #[ORM\Column(length: 2, nullable: true)]
     private ?string $bigramme = null;
 
-    #[ORM\Column(length: 12, nullable: true)]
+    #[ORM\Column(length: 3, nullable: true)]
+    private ?string $pp = null;
+
+    #[ORM\Column(length: 32, nullable: true)]
     private ?string $iso = null;
 
-    #[ORM\Column(length: 20)]
+    #[ORM\Column(length: 64)]
     private ?string $repere = null;
 
-    #[ORM\Column(length: 6, nullable: true)]
+    #[ORM\Column(length: 16, nullable: true)]
     private ?string $visite = null;
 
-    #[ORM\Column(length: 5, nullable: true)]
+    #[ORM\Column(length: 20, nullable: true)]
     private ?string $traversee = null;
 
     #[ORM\Column(length: 5, nullable: true)]
@@ -107,6 +113,18 @@ class RadiogrammeError
         return $this->id;
     }
 
+    public function getSite(): ?string
+    {
+        return $this->site;
+    }
+
+    public function setSite(string $site): static
+    {
+        $this->site = $site;
+
+        return $this;
+    }
+
     public function getTranche(): ?int
     {
         return $this->tranche;
@@ -151,6 +169,18 @@ class RadiogrammeError
     public function setBigramme(?string $bigramme): static
     {
         $this->bigramme = $bigramme;
+
+        return $this;
+    }
+
+    public function getPp(): ?string
+    {
+        return $this->pp;
+    }
+
+    public function setPp(?string $pp): static
+    {
+        $this->pp = $pp;
 
         return $this;
     }
@@ -441,7 +471,7 @@ class RadiogrammeError
         // Génère la valeur unique à partir des champs qui identifient la soudure
         // Utiliser le même format que dans Radiogramme::getUniqueValue()
         $year = $this->date ? $this->date->format('Y') : '';
-        $this->uniqueValue = $this->tranche . '-' . $this->systeme . '-' . $this->ligne . '-' . $this->bigramme . '-' . $this->iso . '-' . $this->repere . '-' . $this->visite . '-' . $year;
+        $this->uniqueValue = mb_strtoupper($this->site . '-' . $this->tranche . '-' . $this->systeme . '-' . $this->ligne . '-' . $this->bigramme . '-' . $this->iso . '-' . $this->repere . '-' . $this->visite . '-' . $year);
     }
 
     /**

@@ -1,0 +1,61 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Radiogramme {{ radiogramme.repere }}{% endblock %}
+
+{% block body %}
+<a href="{{ path('app_radiogramme_index') }}" class="back-link">← Retour à la liste</a>
+
+<header class="hero">
+    <div>
+        <h1>{{ radiogramme.repere ?: 'Radiogramme sans repère' }}</h1>
+        <p class="page-subtitle">{{ radiogramme.systeme }} · {{ radiogramme.visite }} · {{ radiogramme.date ? radiogramme.date|date('m/Y') : 'date inconnue' }}</p>
+    </div>
+    <dl class="hero-facts">
+        <div><dt>Site</dt><dd>{{ radiogramme.site }}</dd></div>
+        <div><dt>Travée</dt><dd>{{ radiogramme.traversee ?: '—' }}</dd></div>
+        <div><dt>Armoire</dt><dd>{{ radiogramme.armoire ?: '—' }}</dd></div>
+        <div><dt>Étagère</dt><dd>{{ radiogramme.etagere ?: '—' }}</dd></div>
+        <div><dt>Boîte</dt><dd>{% if boite %}<a href="{{ path('app_boite_show', {id: boite.id}) }}">{{ boite.numero }}</a>{% else %}{{ radiogramme.boite ?: '—' }}{% endif %}</dd></div>
+    </dl>
+</header>
+
+{% if boite %}
+<div class="actions-bar">
+    <a href="{{ path('app_boite_show', {id: boite.id}) }}" class="btn btn-primary">Voir la boîte {{ boite.numero }}</a>
+    <span class="badge-statut statut-{{ boite.statut }}">{{ boite.statutLabel }}</span>
+</div>
+{% endif %}
+
+<div class="detail-grid">
+    <section class="info-panel">
+        <div class="panel-heading"><h2>Identification</h2></div>
+        <dl class="field-grid">
+            <div><dt>Tranche</dt><dd>{{ radiogramme.tranche }}{{ radiogramme.ligne }}{{ radiogramme.bigramme }}</dd></div>
+            <div><dt>Système</dt><dd>{{ radiogramme.systeme }}</dd></div>
+            <div><dt>Ligne</dt><dd>{{ radiogramme.ligne ?: '—' }}</dd></div>
+            <div><dt>Bigramme</dt><dd>{{ radiogramme.bigramme ?: '—' }}</dd></div>
+            <div><dt>PP</dt><dd>{{ radiogramme.pp ?: '—' }}</dd></div>
+            <div><dt>Iso</dt><dd>{{ radiogramme.iso ?: '—' }}</dd></div>
+            <div><dt>Repère</dt><dd>{{ radiogramme.repere ?: '—' }}</dd></div>
+            <div><dt>Visite</dt><dd>{{ radiogramme.visite ?: '—' }}</dd></div>
+            <div><dt>Date</dt><dd>{{ radiogramme.date ? radiogramme.date|date('d/m/Y') : '—' }}</dd></div>
+            <div><dt>Oi</dt><dd>{{ radiogramme.oi ?: '—' }}</dd></div>
+        </dl>
+    </section>
+
+    <section class="info-panel">
+        <div class="panel-heading"><h2>Informations complémentaires</h2></div>
+        <dl class="field-grid">
+            <div><dt>RF</dt><dd>{{ radiogramme.rf ?: '—' }}</dd></div>
+            <div><dt>IPS</dt><dd>{{ radiogramme.isIps ? 'Oui' : '—' }}</dd></div>
+            <div><dt>QS</dt><dd>{{ radiogramme.isQs ? 'Oui' : '—' }}</dd></div>
+            <div><dt>CPP</dt><dd>{{ radiogramme.cpp ?: '—' }}</dd></div>
+            <div><dt>CSP</dt><dd>{{ radiogramme.csp ?: '—' }}</dd></div>
+            <div><dt>Commande</dt><dd>{{ radiogramme.commande ?: '—' }}</dd></div>
+            <div><dt>Titulaire</dt><dd>{{ radiogramme.titulaire ?: '—' }}</dd></div>
+            <div class="field-wide"><dt>Observations</dt><dd>{{ radiogramme.observation ?: '—' }}</dd></div>
+            <div class="field-wide"><dt>Valeur unique</dt><dd class="mono">{{ radiogramme.uniqueValue }}</dd></div>
+        </dl>
+    </section>
+</div>
+{% endblock %}

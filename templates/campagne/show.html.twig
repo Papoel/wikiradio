@@ -1,0 +1,187 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ campagne.nom }}{% endblock %}
+
+{% block body %}
+{% set partagees = campagne.boitesPartagees %}
+<a href="{{ path('app_campagne_index') }}" class="back-link">← Retour aux campagnes</a>
+
+<header class="hero">
+    <div>
+        <div class="hero-title">
+            <h1>{{ campagne.nom }}</h1>
+            <span class="badge-statut statut-{{ campagne.statut }}">{{ campagne.statutLabel }}</span>
+        </div>
+        <p class="page-subtitle">
+            Créée le {{ campagne.createdAt|date('d/m/Y') }}{% if campagne.createdBy %} par {{ campagne.createdBy.email }}{% endif %}
+        </p>
+    </div>
+    <dl class="hero-facts">
+        <div><dt>Site</dt><dd>{{ campagne.site }}</dd></div>
+        <div><dt>Début</dt><dd>{{ campagne.dateDebut ? campagne.dateDebut|date('d/m/Y') : '—' }}</dd></div>
+        <div><dt>Fin</dt><dd>{{ campagne.dateFin ? campagne.dateFin|date('d/m/Y') : '—' }}</dd></div>
+        <div><dt>Lots</dt><dd>{{ campagne.lots|length }}</dd></div>
+        <div><dt>Soudures</dt><dd>{{ campagne.souduresCount }}</dd></div>
+    </dl>
+</header>
+
+<div class="actions-bar">
+    <a href="{{ path('app_lot_new', {id: campagne.id}) }}" class="btn btn-primary">Nouveau lot</a>
+    <a href="{{ path('app_campagne_search_soudure', {id: campagne.id}) }}" class="btn btn-reset">Ajouter des soudures</a>
+    <a href="{{ path('app_campagne_edit', {id: campagne.id}) }}" class="btn btn-reset">Modifier</a>
+    <form method="post" action="{{ path('app_campagne_statut', {id: campagne.id}) }}" class="inline-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('campagne_statut') }}">
+        <select name="statut" aria-label="Statut de la campagne" onchange="this.form.submit()">
+            {% for key, label in constant('App\\Entity\\Campagne::STATUT_LABELS') %}
+                <option value="{{ key }}" {{ campagne.statut == key ? 'selected' }}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </form>
+    <form method="post" action="{{ path('app_campagne_delete', {id: campagne.id}) }}" class="inline-form push" onsubmit="return confirm('Supprimer la campagne « {{ campagne.nom|e('js') }} » et ses lots ? Les emprunts associés seront détachés.');">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('campagne_delete') }}">
+        <button type="submit" class="btn btn-danger">Supprimer</button>
+    </form>
+</div>
+
+{% if basketCount > 0 %}
+<div class="alert alert-info">
+    <form method="post" action="{{ path('app_campagne_add_basket', {id: campagne.id}) }}" class="inline-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('campagne_add_basket') }}">
+        <span>Le panier contient {{ basketCount }} soudure(s).</span>
+        <select name="lot_id" aria-label="Lot de destination du panier">
+            <option value="">Sans lot</option>
+            {% for l in campagne.lots %}<option value="{{ l.id }}">Lot {{ l.entreprise }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn-primary">Ajouter à la campagne</button>
+    </form>
+</div>
+{% endif %}
+{% if campagne.souduresSansLotCount > 0 %}
+<div class="alert alert-warning">{{ campagne.souduresSansLotCount }} soudure(s) à répartir : cochez-les dans le tableau puis affectez-les à un lot.</div>
+{% endif %}
+{% if partagees is not empty %}
+<div class="note-partage">
+    <strong>{{ partagees|length }} boîte(s) commune(s) à plusieurs lots</strong>
+    <span>
+        {% for numero, entreprises in partagees %}{{ numero }} ({{ entreprises|join(', ') }}){{ not loop.last ? ' · ' }}{% endfor %}.
+        Une seule entreprise peut détenir une boîte à la fois.
+    </span>
+</div>
+{% endif %}
+
+<section class="section">
+    <div class="section-head"><h2>Lots par entreprise</h2></div>
+    {% if campagne.lots is empty %}
+        <div class="empty-state">Aucun lot. Créez un lot par entreprise identifiée dans la LAE.</div>
+    {% else %}
+    <div class="card-grid">
+        {% for l in campagne.lots %}
+        {% set retards = l.empruntsEnRetard|length %}
+        <article class="card">
+            <div class="card-head">
+                <h3>{{ l.entreprise }}</h3>
+                {% if retards > 0 %}
+                    <span class="badge-statut statut-retard">{{ retards }} en retard</span>
+                {% elseif l.isEchu %}
+                    <span class="badge-statut statut-brouillon">Échu</span>
+                {% endif %}
+            </div>
+            <div class="muted">
+                {{ l.responsableNom ?: 'Responsable non renseigné' }}<br>
+                Retour au plus tard : <strong>{{ l.dateRetourPrevue ? l.dateRetourPrevue|date('d/m/Y') : 'à définir' }}</strong>
+            </div>
+            <dl class="card-counts">
+                <div><dt>Soudures</dt><dd>{{ l.soudures|length }}</dd></div>
+                <div><dt>Boîtes</dt><dd>{{ l.numerosBoites|length }}</dd></div>
+                <div><dt>Sorties</dt><dd>{{ l.empruntsEnCours|length }}</dd></div>
+            </dl>
+            <div class="card-footer">
+                <a href="{{ path('app_lot_show', {id: l.id}) }}" class="btn btn-primary">Ouvrir</a>
+                <a href="{{ path('app_lot_pdf', {id: l.id}) }}" class="btn btn-reset" target="_blank">PDF</a>
+                {% if l.empruntsEnCours|length > 0 and l.responsableEmail %}
+                <form method="post" action="{{ path('app_relance_lot', {id: l.id}) }}" onsubmit="return confirm('Envoyer maintenant la relance à {{ l.responsableEmail|e('js') }} ?');">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('relance') }}">
+                    <input type="hidden" name="retour" value="campagne">
+                    <button type="submit" class="btn btn-reset">Relancer</button>
+                </form>
+                {% endif %}
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% endif %}
+</section>
+
+<section class="section">
+    <div class="section-head">
+        <h2>Soudures de la campagne</h2>
+        <div class="legende">
+            <span><span class="legende-sortie"></span> Boîte sortie</span>
+        </div>
+    </div>
+    {% if campagne.soudures is empty %}
+        <div class="empty-state">
+            <p>Aucune soudure dans cette campagne.</p>
+            <a href="{{ path('app_radiogramme_index') }}" class="btn btn-primary">Rechercher des radiogrammes</a>
+        </div>
+    {% else %}
+    <form method="post" action="{{ path('app_campagne_affecter', {id: campagne.id}) }}" id="affecter">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('campagne_affecter') }}">
+    </form>
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th class="checkbox-col"><input type="checkbox" aria-label="Tout sélectionner" onclick="document.querySelectorAll('.soudure-check').forEach(c => c.checked = this.checked)"></th>
+                    <th>#</th><th>Tranche</th><th>Système</th><th>Iso</th><th>Repère</th><th>Visite</th>
+                    <th>Boîte et emplacement</th><th>Lot</th><th>Statut</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in campagne.soudures %}
+                {% set r = s.radiogramme %}
+                {% set sortie = r.boite and boitesSorties[r.boite] is defined %}
+                <tr {{ sortie ? 'class="row-sortie"' }}>
+                    <td class="checkbox-col" data-label="Sélection"><input type="checkbox" class="soudure-check" name="soudures[]" value="{{ s.id }}" form="affecter" aria-label="Sélectionner la soudure {{ r.repere }}"></td>
+                    <td class="muted" data-label="#">{{ s.position }}</td>
+                    <td data-label="Tranche">{{ r.tranche }}{{ r.ligne }}{{ r.bigramme }}</td>
+                    <td data-label="Système">{{ r.systeme }}</td>
+                    <td data-label="Iso">{{ r.iso }}</td>
+                    <td class="nowrap" data-label="Repère"><strong>{{ r.repere }}</strong></td>
+                    <td class="nowrap" data-label="Visite">{{ r.visite }}</td>
+                    <td data-label="Boîte">
+                        {{ include('_cellule_boite.html.twig') }}
+                    </td>
+                    <td data-label="Lot">
+                        {% if s.lot %}<strong>{{ s.lot.entreprise }}</strong>{% else %}<span class="muted">À répartir</span>{% endif %}
+                        {% if r.boite and partagees[r.boite] is defined %}
+                            {% set autres = partagees[r.boite]|filter(nom => not s.lot or nom != s.lot.entreprise) %}
+                            <span class="partage">Commune avec {{ autres|join(', ') }}</span>
+                        {% endif %}
+                    </td>
+                    <td data-label="Statut"><span class="badge-statut statut-{{ s.statut }}">{{ s.statutLabel }}</span></td>
+                    <td class="row-actions">
+                        <a href="{{ path('app_radiogramme_show', {id: r.id}) }}" class="btn-small">Voir</a>
+                        <form method="post" action="{{ path('app_campagne_remove_soudure', {id: campagne.id, soudureId: s.id}) }}">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token('campagne_remove_soudure') }}">
+                            <button type="submit" class="btn-link">Retirer</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if campagne.lots is not empty %}
+    <div class="selection-bar">
+        <span class="selection-count" data-selection="soudures[]">0 ligne(s) cochée(s)</span>
+        <select name="lot_id" form="affecter" aria-label="Lot à affecter">
+            <option value="">À répartir (sans lot)</option>
+            {% for l in campagne.lots %}<option value="{{ l.id }}">Lot {{ l.entreprise }}</option>{% endfor %}
+        </select>
+        <button type="submit" form="affecter" class="btn btn-primary">Affecter les soudures cochées</button>
+    </div>
+    {% endif %}
+    {% endif %}
+</section>
+{% endblock %}

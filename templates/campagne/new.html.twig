@@ -1,0 +1,26 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Nouvelle campagne{% endblock %}
+
+{% block body %}
+<div class="container-narrow">
+    <a href="{{ path('app_campagne_index') }}" class="back-link">← Retour aux campagnes</a>
+    <div class="page-head">
+        <div>
+            <h1>Nouvelle campagne</h1>
+            {% if basketCount > 0 %}
+                <p class="page-subtitle">Le panier contient {{ basketCount }} soudure(s) qui seront rattachées.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <form method="post" action="{{ path('app_campagne_new') }}" class="info-panel form-card">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('campagne_new') }}">
+        {{ include('campagne/_form.html.twig') }}
+        <div class="panel-footer">
+            <a href="{{ path('app_panier_index') }}" class="btn btn-reset">Voir le panier ({{ basketCount }})</a>
+            <button type="submit" class="btn btn-primary">Créer la campagne</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

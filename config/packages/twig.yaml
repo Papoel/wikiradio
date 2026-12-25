@@ -1,6 +1,8 @@
 # yaml-language-server: $schema=../schema.json
 twig:
     file_name_pattern: '*.twig'
+    globals:
+        basket: '@App\Services\BasketService'
 
 when@test:
     twig:

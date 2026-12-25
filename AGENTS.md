@@ -123,3 +123,8 @@ The application can tell what exists:
 - the source and the docblocks in `vendor/`;
 - https://symfony.com/doc/current/, switched to the version of `composer.json`
   when it differs.
+
+## This project
+
+- Run tests with `vendor/bin/pest -c phpunit.dist.xml`. `phpunit.xml` does not load `.env` and must not be used.
+- `phpunit.dist.xml` sets `SHELL_VERBOSITY=-1`, which hides the Pest report. Set the value to `0` in a temporary copy to read failures.

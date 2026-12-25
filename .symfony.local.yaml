@@ -10,3 +10,7 @@ workers:
     #messenger_consume_async:
     #    cmd: ['symfony', 'console', 'messenger:consume', 'async']
     #    watch: ['config', 'src', 'templates', 'vendor/composer/installed.json']
+    # Envoie les relances planifiées (voir SendLoanRemindersCommand)
+    messenger_consume_scheduler:
+        cmd: ['symfony', 'console', 'messenger:consume', 'scheduler_default']
+        watch: ['config', 'src', 'templates', 'vendor/composer/installed.json']

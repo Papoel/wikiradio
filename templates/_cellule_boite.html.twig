@@ -1,0 +1,3 @@
+{# Boîte et localisation d'une soudure. r : radiogramme, sortie : booléen #}
+<span class="boite-num">{{ r.boite ?: '—' }}</span>{% if sortie %} <span class="etat-sortie">Sortie</span>{% endif %}
+<span class="sous-ligne">Trav. {{ r.traversee ?: '—' }} · Arm. {{ r.armoire ?: '—' }} · Ét. {{ r.etagere ?: '—' }}</span>

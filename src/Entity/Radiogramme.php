@@ -16,10 +16,13 @@ class Radiogramme
     #[ORM\Column]
     private ?int $id = null;
 
+    #[ORM\Column(length: 50)]
+    private ?string $site = null;
+
     #[ORM\Column]
     private ?int $tranche = null;
 
-    #[ORM\Column(length: 3)]
+    #[ORM\Column(length: 12)]
     private ?string $systeme = null;
 
     #[ORM\Column(length: 255, nullable: true)]
@@ -31,16 +34,16 @@ class Radiogramme
     #[ORM\Column(length: 3, nullable: true)]
     private ?string $pp = null;
 
-    #[ORM\Column(length: 12, nullable: true)]
+    #[ORM\Column(length: 32, nullable: true)]
     private ?string $iso = null;
 
-    #[ORM\Column(length: 20)]
+    #[ORM\Column(length: 64)]
     private ?string $repere = null;
 
-    #[ORM\Column(length: 6, nullable: true)]
+    #[ORM\Column(length: 16, nullable: true)]
     private ?string $visite = null;
 
-    #[ORM\Column(length: 5)]
+    #[ORM\Column(length: 20)]
     private ?string $traversee = null;
 
     #[ORM\Column(length: 5, nullable: true)]
@@ -88,6 +91,18 @@ class Radiogramme
     public function getId(): ?int
     {
         return $this->id;
+    }
+
+    public function getSite(): ?string
+    {
+        return $this->site;
+    }
+
+    public function setSite(string $site): static
+    {
+        $this->site = $site;
+
+        return $this;
     }
 
     public function getTranche(): ?int
@@ -377,7 +392,7 @@ class Radiogramme
             $year = $this->date->format('Y');
         }
 
-        return $this->tranche . '-' . $this->systeme . '-' . $this->ligne . '-' . $this->bigramme . '-' . $this->iso . '-' . $this->repere . '-' . $this->visite . '-' . $year;
+        return mb_strtoupper($this->site . '-' . $this->tranche . '-' . $this->systeme . '-' . $this->ligne . '-' . $this->bigramme . '-' . $this->iso . '-' . $this->repere . '-' . $this->visite . '-' . $year);
     }
 
     /**

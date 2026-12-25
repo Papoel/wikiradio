@@ -1,0 +1,54 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Panier{% endblock %}
+
+{% block body %}
+<div class="page-head">
+    <div>
+        <h1>Panier</h1>
+        <p class="page-subtitle">{{ items|length }} soudure(s) sélectionnée(s)</p>
+    </div>
+    {% if items is not empty %}
+    <div class="page-actions">
+        <form method="post" action="{{ path('app_panier_clear') }}" class="inline-form">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('panier_clear') }}">
+            <button type="submit" class="btn btn-danger">Vider le panier</button>
+        </form>
+        <a href="{{ path('app_campagne_new') }}" class="btn btn-primary">Créer une campagne avec ce panier</a>
+    </div>
+    {% endif %}
+</div>
+
+{% if items is empty %}
+    <div class="empty-state">
+        <p>Le panier est vide. Recherchez des radiogrammes et cochez les soudures à ajouter.</p>
+        <a href="{{ path('app_radiogramme_index') }}" class="btn btn-primary">Rechercher des radiogrammes</a>
+    </div>
+{% else %}
+<div class="table-wrapper">
+    <table class="data-table">
+        <thead><tr><th>Tranche</th><th>Système</th><th>Iso</th><th>Repère</th><th>Visite</th><th>Localisation</th><th>Boîte</th><th></th></tr></thead>
+        <tbody>
+            {% for r in items %}
+            <tr>
+                <td data-label="Tranche">{{ r.tranche }}{{ r.ligne }}{{ r.bigramme }}</td>
+                <td data-label="Système">{{ r.systeme }}</td>
+                <td data-label="Iso">{{ r.iso }}</td>
+                <td data-label="Repère"><strong>{{ r.repere }}</strong></td>
+                <td data-label="Visite">{{ r.visite }}</td>
+                <td class="location" data-label="Localisation">Trav. {{ r.traversee ?: '—' }} · Arm. {{ r.armoire ?: '—' }} · Ét. {{ r.etagere ?: '—' }}</td>
+                <td data-label="Boîte"><span class="badge-box">{{ r.boite }}</span></td>
+                <td class="row-actions">
+                    <a href="{{ path('app_radiogramme_show', {id: r.id}) }}" class="btn-small">Voir</a>
+                    <form method="post" action="{{ path('app_panier_remove', {id: r.id}) }}">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('panier_remove') }}">
+                        <button type="submit" class="btn-link">Retirer</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endblock %}

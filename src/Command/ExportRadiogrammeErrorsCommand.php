@@ -84,10 +84,12 @@ class ExportRadiogrammeErrorsCommand extends Command
         // Définir les en-têtes du CSV
         $headers = [
             'id',
+            'site',
             'tranche',
             'systeme',
             'ligne',
             'bigramme',
+            'pp',
             'iso',
             'repere',
             'visite',
@@ -119,10 +121,12 @@ class ExportRadiogrammeErrorsCommand extends Command
         foreach ($errors as $error) {
             $row = [
                 'id' => $error->getId(),
+                'site' => $error->getSite(),
                 'tranche' => $error->getTranche(),
                 'systeme' => $error->getSysteme(),
                 'ligne' => $error->getLigne(),
                 'bigramme' => $error->getBigramme(),
+                'pp' => $error->getPp(),
                 'iso' => $error->getIso(),
                 'repere' => $error->getRepere(),
                 'visite' => $error->getVisite(),
