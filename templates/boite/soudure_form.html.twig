@@ -1,0 +1,62 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ mode == 'nouvelle' ? 'Nouvelle soudure' : 'Modifier la soudure' }}, boîte {{ boite.numero }}{% endblock %}
+
+{% block body %}
+<a href="{{ path('app_boite_show', {id: boite.id}) }}" class="back-link">← Retour à la boîte {{ boite.numero }}</a>
+
+<header class="hero">
+    <div>
+        <h1>{{ mode == 'nouvelle' ? 'Nouvelle soudure' : 'Modifier la soudure' }}</h1>
+        <p class="page-subtitle">Boîte {{ boite.numero }} · site {{ boite.site }}</p>
+    </div>
+</header>
+
+<section class="info-panel section">
+    <form method="post">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('soudure_form') }}">
+
+        <div class="panel-heading"><h2>Identification</h2></div>
+        <div class="form-grid">
+            <div class="form-group"><label for="tranche">Tranche *</label><input type="number" id="tranche" name="tranche" required value="{{ radiogramme.tranche }}"></div>
+            <div class="form-group"><label for="systeme">Système *</label><input type="text" id="systeme" name="systeme" required maxlength="12" value="{{ radiogramme.systeme }}"></div>
+            <div class="form-group"><label for="ligne">Ligne</label><input type="text" id="ligne" name="ligne" maxlength="255" value="{{ radiogramme.ligne }}"></div>
+            <div class="form-group"><label for="bigramme">Bigramme</label><input type="text" id="bigramme" name="bigramme" maxlength="2" value="{{ radiogramme.bigramme }}"></div>
+            <div class="form-group"><label for="pp">PP</label><input type="text" id="pp" name="pp" maxlength="3" value="{{ radiogramme.pp }}"></div>
+            <div class="form-group"><label for="iso">Iso</label><input type="text" id="iso" name="iso" maxlength="32" value="{{ radiogramme.iso }}"></div>
+            <div class="form-group"><label for="repere">Repère *</label><input type="text" id="repere" name="repere" required maxlength="64" value="{{ radiogramme.repere }}"></div>
+            <div class="form-group"><label for="visite">Visite</label><input type="text" id="visite" name="visite" maxlength="16" value="{{ radiogramme.visite }}"></div>
+            <div class="form-group"><label for="date">Date (AAAA-MM)</label><input type="month" id="date" name="date" value="{{ radiogramme.date ? radiogramme.date|date('Y-m') }}"></div>
+            <div class="form-group"><label for="oi">OI</label><input type="text" id="oi" name="oi" maxlength="20" value="{{ radiogramme.oi }}"></div>
+        </div>
+
+        <div class="panel-heading"><h2>Localisation</h2></div>
+        <div class="form-grid">
+            <div class="form-group"><label for="traversee">Travée *</label><input type="text" id="traversee" name="traversee" required maxlength="20" value="{{ radiogramme.traversee }}"></div>
+            <div class="form-group"><label for="armoire">Armoire</label><input type="text" id="armoire" name="armoire" maxlength="5" value="{{ radiogramme.armoire }}"></div>
+            <div class="form-group"><label for="etagere">Étagère</label><input type="text" id="etagere" name="etagere" maxlength="5" value="{{ radiogramme.etagere }}"></div>
+            <div class="form-group"><label for="boite">Boîte *</label><input type="text" id="boite" name="boite" required maxlength="20" value="{{ radiogramme.boite }}"></div>
+        </div>
+
+        <div class="panel-heading"><h2>Informations complémentaires</h2></div>
+        <div class="form-grid">
+            <div class="form-group"><label for="rf">RF</label><input type="text" id="rf" name="rf" maxlength="255" value="{{ radiogramme.rf }}"></div>
+            <div class="form-group"><label for="cpp">CPP</label><input type="text" id="cpp" name="cpp" maxlength="255" value="{{ radiogramme.cpp }}"></div>
+            <div class="form-group"><label for="csp">CSP</label><input type="text" id="csp" name="csp" maxlength="255" value="{{ radiogramme.csp }}"></div>
+            <div class="form-group"><label for="commande">Commande</label><input type="text" id="commande" name="commande" maxlength="255" value="{{ radiogramme.commande }}"></div>
+            <div class="form-group"><label for="titulaire">Titulaire *</label><input type="text" id="titulaire" name="titulaire" required maxlength="255" value="{{ radiogramme.titulaire }}"></div>
+            <div class="form-group">
+                <label>Qualité</label>
+                <label class="check"><input type="checkbox" name="is_ips" value="1" {{ radiogramme.isIps ? 'checked' }}> IPS</label>
+                <label class="check"><input type="checkbox" name="is_qs" value="1" {{ radiogramme.isQs ? 'checked' }}> QS</label>
+            </div>
+            <div class="form-group field-wide"><label for="observation">Observations</label><input type="text" id="observation" name="observation" maxlength="2000" value="{{ radiogramme.observation }}"></div>
+        </div>
+
+        <div class="panel-footer">
+            <button type="submit" class="btn btn-primary">{{ mode == 'nouvelle' ? 'Ajouter la soudure' : 'Enregistrer' }}</button>
+            <a href="{{ path('app_boite_show', {id: boite.id}) }}" class="btn btn-reset">Annuler</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

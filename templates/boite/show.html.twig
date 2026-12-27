@@ -45,17 +45,21 @@
                     {% endif %}
                 </dd></div>
                 <div><dt>Sortie le</dt><dd>{{ enCours.dateSortie|date('d/m/Y') }}</dd></div>
+                <div><dt>Déclarée par</dt><dd>{{ enCours.createdBy ? enCours.createdBy.displayName : '—' }}</dd></div>
                 <div><dt>Retour prévu</dt><dd>{{ enCours.dateRetourPrevue|date('d/m/Y') }}</dd></div>
                 <div><dt>Email</dt><dd>{{ enCours.emprunteurEmail ?: '—' }}</dd></div>
                 {% if enCours.commentaire %}
                     <div class="field-wide"><dt>Commentaire</dt><dd>{{ enCours.commentaire }}</dd></div>
                 {% endif %}
             </dl>
+            {% if is_granted('ROLE_ADMIN') or (enCours.lot and app.user.gereLot(enCours.lot)) %}
             <form method="post" action="{{ path('app_boite_retourner', {id: boite.id}) }}" class="panel-footer">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('boite_retourner') }}">
+                <input type="date" name="date" value="{{ 'now'|date('Y-m-d') }}" aria-label="Date de restitution" title="Date de restitution">
                 <button type="submit" class="btn btn-primary">Marquer comme retournée</button>
             </form>
-        {% else %}
+            {% endif %}
+        {% elseif is_granted('ROLE_ADMIN') %}
             <div class="panel-heading">
                 <h2>Sortir la boîte</h2>
             </div>
@@ -63,13 +67,18 @@
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('boite_sortir') }}">
                 <div class="form-group">
                     <label for="lot_id">Lot (campagne et entreprise)</label>
-                    <select id="lot_id" name="lot_id">
-                        <option value="">Aucun</option>
+                    <select id="lot_id" name="lot_id" data-lot-choose>
+                        <option value="" data-emprunteur="" data-entreprise="" data-emprunteur_email="" data-date_retour_prevue="">Aucun</option>
                         {% for l in lots %}
-                            <option value="{{ l.id }}">{{ l.campagne.nom }}, {{ l.entreprise }}{% if l.dateRetourPrevue %} (retour {{ l.dateRetourPrevue|date('d/m/Y') }}){% endif %}</option>
+                            <option value="{{ l.id }}"
+                                data-emprunteur="{{ l.responsableNom ?: l.entreprise }}"
+                                data-entreprise="{{ l.entreprise }}"
+                                data-emprunteur_email="{{ l.responsableEmail ?: '' }}"
+                                data-date_retour_prevue="{{ l.dateRetourPrevue ? l.dateRetourPrevue|date('Y-m-d') : '' }}"
+                            >{{ l.campagne.nom }}, {{ l.entreprise }}{% if l.dateRetourPrevue %} (retour {{ l.dateRetourPrevue|date('d/m/Y') }}){% endif %}</option>
                         {% endfor %}
                     </select>
-                    <small class="muted">Avec un lot, les champs vides reprennent le responsable et la date limite du lot.</small>
+                    <small class="muted">Tous les lots des campagnes du site {{ boite.site }}. Les champs se pré-remplissent depuis le lot choisi.</small>
                 </div>
                 <div class="sortie-grid">
                     <div class="form-group">
@@ -97,6 +106,11 @@
                     <button type="submit" class="btn btn-primary">Sortir la boîte</button>
                 </div>
             </form>
+        {% else %}
+            <div class="panel-heading">
+                <h2>Boîte disponible</h2>
+            </div>
+            <p class="muted">Aux archives. La sortie des boîtes est réservée aux admins de site.</p>
         {% endif %}
     </section>
 
@@ -109,7 +123,12 @@
 </div>
 
 <section class="section">
-    <h2>Soudures dans cette boîte</h2>
+    <div class="section-head">
+        <h2>Soudures dans cette boîte ({{ soudures|length }})</h2>
+        {% if is_granted('ROLE_ADMIN') %}
+        <a href="{{ path('app_boite_soudure_new', {id: boite.id}) }}" class="btn btn-primary">Ajouter une soudure</a>
+        {% endif %}
+    </div>
     {% if soudures is empty %}
         <div class="empty-state">Aucune soudure rattachée à cette boîte.</div>
     {% else %}
@@ -127,7 +146,71 @@
                     <td data-label="Repère"><strong>{{ r.repere }}</strong></td>
                     <td data-label="Visite">{{ r.visite }}</td>
                     <td data-label="Date">{{ r.date ? r.date|date('m/Y') : '—' }}</td>
-                    <td class="row-actions"><a href="{{ path('app_radiogramme_show', {id: r.id}) }}" class="btn-small">Voir</a></td>
+                    <td class="row-actions">
+                        <a href="{{ path('app_radiogramme_show', {id: r.id}) }}" class="btn-small">Voir</a>
+                        {% if is_granted('ROLE_ADMIN') %}
+                        <a href="{{ path('app_boite_soudure_edit', {id: boite.id, soudureId: r.id}) }}" class="btn-small">Modifier</a>
+                        <form method="post" action="{{ path('app_boite_soudure_delete', {id: boite.id, soudureId: r.id}) }}" class="inline-form" onsubmit="return confirm('Supprimer la soudure « {{ r.repere|e('js') }} » ?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token('soudure_delete') }}">
+                            <button type="submit" class="btn-link">Supprimer</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+
+<section class="section">
+    <div class="section-head"><h2>Observations ({{ observations|length }})</h2></div>
+    <div class="info-panel">
+        <form method="post" action="{{ path('app_observation_new', {id: boite.id}) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('observation_new') }}">
+            <div class="form-group">
+                <label for="obs_texte">Signaler un écart sur cette boîte (soudure manquante, en trop, illisible...)</label>
+                <textarea id="obs_texte" name="texte" rows="2" required maxlength="2000" placeholder="Ex. : 5 soudures attendues, 4 seulement présentes à l'emprunt."></textarea>
+            </div>
+            <div class="panel-footer">
+                <button type="submit" class="btn btn-primary">Envoyer l'observation</button>
+            </div>
+        </form>
+    </div>
+    {% if observations is not empty %}
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead>
+                <tr><th>Déposée le</th><th>Auteur</th><th>Observation</th><th>Statut</th><th></th></tr>
+            </thead>
+            <tbody>
+                {% for o in observations %}
+                <tr>
+                    <td data-label="Déposée le">{{ o.createdAt|date('d/m/Y H:i') }}</td>
+                    <td data-label="Auteur">{{ o.auteur.email }}</td>
+                    <td data-label="Observation">{{ o.texte|nl2br }}
+                        {% if o.reponse %}<br><small class="muted"><strong>Traitement :</strong> {{ o.reponse }}</small>{% endif %}
+                        {% if is_granted('ROLE_ADMIN') and o.isEnAttente %}
+                        <form method="post" action="{{ path('app_observation_traiter', {id: o.id}) }}" class="traiter-form">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token('observation_traiter') }}">
+                            <input type="text" name="reponse" maxlength="500" placeholder="Action effectuée (optionnel) — ex. : soudure remise dans la boîte C442" class="traiter-reponse">
+                            <button type="submit" class="btn-small">Marquer traitée</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                    <td data-label="Statut">
+                        <span class="badge-statut {{ o.isEnAttente ? 'statut-retard' : 'statut-terminee' }}">{{ o.statutLabel }}</span>
+                        {% if o.traiteeLe %}<br><small class="muted">le {{ o.traiteeLe|date('d/m/Y') }}</small>{% endif %}
+                    </td>
+                    <td class="row-actions">
+                        {% if is_granted('ROLE_ADMIN') and not o.isEnAttente %}
+                        <form method="post" action="{{ path('app_observation_en_attente', {id: o.id}) }}" class="inline-form">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token('observation_traiter') }}">
+                            <button type="submit" class="btn-link">Remettre en attente</button>
+                        </form>
+                        {% endif %}
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>

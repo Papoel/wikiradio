@@ -14,7 +14,30 @@
             <input type="hidden" name="_csrf_token" value="{{ csrf_token('panier_clear') }}">
             <button type="submit" class="btn btn-danger">Vider le panier</button>
         </form>
-        <a href="{{ path('app_campagne_new') }}" class="btn btn-primary">Créer une campagne avec ce panier</a>
+        {% if responsable %}
+            {% if lots is not empty %}
+            <form method="post" action="{{ path('app_panier_vers_lot') }}" class="inline-form">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('panier_vers_lot') }}">
+                <select name="lot_id" aria-label="Lot de destination">
+                    {% for l in lots %}<option value="{{ l.id }}">{{ l.campagne.nom }} — {{ l.entreprise }}</option>{% endfor %}
+                </select>
+                <button type="submit" class="btn btn-primary">Ajouter à mon lot</button>
+            </form>
+            {% else %}
+            <span class="muted">Aucun lot ne vous est attribué : demandez au chargé de campagne.</span>
+            {% endif %}
+        {% else %}
+            {% if lots is not empty %}
+            <form method="post" action="{{ path('app_panier_vers_lot') }}" class="inline-form">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('panier_vers_lot') }}">
+                <select name="lot_id" aria-label="Lot de destination">
+                    {% for l in lots %}<option value="{{ l.id }}">{{ l.campagne.nom }} — {{ l.entreprise }}</option>{% endfor %}
+                </select>
+                <button type="submit" class="btn btn-primary">Ajouter au lot</button>
+            </form>
+            {% endif %}
+            <a href="{{ path('app_campagne_new') }}" class="btn btn-primary">Créer une campagne avec ce panier</a>
+        {% endif %}
     </div>
     {% endif %}
 </div>

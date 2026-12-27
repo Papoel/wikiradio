@@ -25,6 +25,9 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[Assert\Email]
     private string $email = '';
 
+    #[ORM\Column(length: 180, nullable: true)]
+    private ?string $nom = null;
+
     /**
      * @var list<string>
      */
@@ -33,6 +36,15 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     #[ORM\Column]
     private string $password = '';
+
+    /**
+     * Sites dont l'utilisateur peut consulter les radiogrammes.
+     * Vide pour un non-admin = aucun site. Ignoré pour ROLE_SUPER_ADMIN (tous les sites).
+     *
+     * @var list<string>
+     */
+    #[ORM\Column(type: \Doctrine\DBAL\Types\Types::JSON)]
+    private array $sites = [];
 
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
@@ -59,6 +71,26 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this;
     }
 
+    public function getNom(): ?string
+    {
+        return $this->nom;
+    }
+
+    public function setNom(?string $nom): static
+    {
+        $this->nom = $nom !== null && trim($nom) !== '' ? trim($nom) : null;
+
+        return $this;
+    }
+
+    /**
+     * Nom affiché : le nom saisi ou l'e-mail à défaut.
+     */
+    public function getDisplayName(): string
+    {
+        return $this->nom ?? $this->email;
+    }
+
     public function getUserIdentifier(): string
     {
         return $this->email;
@@ -81,6 +113,89 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setRoles(array $roles): static
     {
         $this->roles = $roles;
+
+        return $this;
+    }
+
+    /**
+     * Admin de site : gère les accès et les imports de ses sites,
+     * mais reste limité aux radiogrammes de ces sites.
+     */
+    public function isAdmin(): bool
+    {
+        return in_array('ROLE_ADMIN', $this->roles, true);
+    }
+
+    /**
+     * Super administrateur : tous les droits et tous les sites.
+     */
+    public function isSuperAdmin(): bool
+    {
+        return in_array('ROLE_SUPER_ADMIN', $this->roles, true);
+    }
+
+    /**
+     * Admin de site au sens strict (ROLE_ADMIN sans ROLE_SUPER_ADMIN).
+     */
+    public function isSiteAdmin(): bool
+    {
+        return $this->isAdmin() && !$this->isSuperAdmin();
+    }
+
+    /**
+     * Responsable d'entreprise : peut seulement ajouter et retirer des
+     * soudures des lots dont il est le responsable.
+     */
+    public function isResponsable(): bool
+    {
+        return in_array('ROLE_RESPONSABLE', $this->roles, true);
+    }
+
+    /**
+     * Le lot appartient à ce responsable : la FK responsable fait foi
+     * quand elle est renseignée, sinon l'e-mail du lot sert de repli
+     * (données antérieures au lien, ou saisie non résolue).
+     */
+    public function gereLot(Lot $lot): bool
+    {
+        if (!$this->isResponsable()) {
+            return false;
+        }
+        if ($lot->getResponsable() !== null) {
+            return $lot->getResponsable()->getId() === $this->getId();
+        }
+
+        return $lot->getResponsableEmail() !== null
+            && mb_strtolower($lot->getResponsableEmail()) === mb_strtolower($this->email);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getSites(): array
+    {
+        return $this->sites;
+    }
+
+    /**
+     * @param list<string> $sites
+     */
+    public function setSites(array $sites): static
+    {
+        $this->sites = array_values(array_unique(array_map(
+            static fn (string $site): string => mb_strtoupper(trim($site)),
+            array_filter($sites, static fn (string $site): bool => trim($site) !== '')
+        )));
+
+        return $this;
+    }
+
+    public function addSite(string $site): static
+    {
+        $site = mb_strtoupper(trim($site));
+        if ($site !== '' && !in_array($site, $this->sites, true)) {
+            $this->sites[] = $site;
+        }
 
         return $this;
     }

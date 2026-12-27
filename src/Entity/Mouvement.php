@@ -32,6 +32,7 @@ class Mouvement
         'campagne_soudure_retiree' => 'Soudure retirée',
         'user_cree' => 'Utilisateur créé',
         'import' => 'Import de données',
+        'purge' => 'Purge de données',
     ];
 
     #[ORM\Id]

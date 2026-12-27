@@ -23,11 +23,15 @@ WikiRadio gère l'inventaire des radiogrammes (clichés de soudures) archivés e
 - **Recherche** : liste paginée de radiogrammes avec filtres (site, tranche, système, visite, année, repère, iso, boîte, travée, armoire) — URLs partageables
 - **Panier** : cumul de soudures au fil des recherches puis affectation à une campagne
 - **Campagnes de tir** : listes ordonnées de soudures, réparties en lots (un par entreprise, selon la LAE)
-- **Lots** : responsable société, date limite de retour, PDF, sorties et retours de boîtes, demande de restitution
-- **Boîtes** : registre synchronisé depuis les radiogrammes, fiche avec QR code, sorties/retours
+- **Lots** : responsable société choisi parmi les contacts connus de l'entreprise ou les comptes responsables (saisie libre possible — un responsable saisi à la main rejoint la liste de la société pour les prochains lots), date limite de retour, PDF, sorties et retours de boîtes, demande de restitution
+- **Boîtes** : registre synchronisé depuis les radiogrammes, fiche avec QR code, sorties/retours. L'admin gère les soudures de la boîte depuis sa fiche (créer/modifier/supprimer — la suppression est refusée si la soudure est rattachée à une campagne)
+- **Observations sur boîtes** : tout utilisateur connecté signale un écart depuis la fiche boîte (soudure manquante, en trop, illisible) ; `Administration → Observations` liste les signalements du périmètre de l'admin (compteur « en attente » dans le menu), qui les traite et les marque traités
+- **Sorties** : chaque déclaration de sortie (fiche lot, fiche boîte ou case-à-cocher de campagne) envoie au responsable du lot un mail récapitulatif des boîtes sorties avec dates, des boîtes encore aux archives, et le PDF du lot en pièce jointe
 - **QR codes** : étiquettes imprimables en PDF (par localisation) — le scan ouvre la fiche boîte
 - **Relances** : emails automatiques pour les emprunts en retard (emprunteur + récap admins)
 - **Journal d'audit** : historique des sorties, retours et actions sur les campagnes
+- **Purge de la base** : `Administration → Base de données`, réservée au super admin — purge d'un site complet, des radiogrammes/boîtes d'un site, des campagnes d'un site, des utilisateurs hors super admins ou du journal des mouvements ; chaque action affiche un aperçu des lignes touchées avant confirmation, et la purge est tracée au journal
+- **Gestion des accès** : chaque utilisateur ne voit que les radiogrammes des sites qui lui sont attribués (multi-sites possible) — `Administration → Gestion des accès`. Quatre rôles : `ROLE_SUPER_ADMIN` (tous les droits, tous les sites), `ROLE_ADMIN` (admin de site : gère les accès, les imports et les sorties de boîtes de ses propres sites), `ROLE_RESPONSABLE` (responsable d'entreprise : ajoute et retire des soudures des lots dont il est le responsable depuis son panier, déclare la sortie et le retour des boîtes de son lot — pas de création de campagne ni de lot ; le lot est rattaché au compte par l'e-mail du responsable, saisi sur le lot ou rapproché automatiquement à la création du compte, et ce lien l'emporte sur son périmètre de sites : il voit les campagnes, lots et boîtes de ses lots quel que soit leur site), `ROLE_USER` (utilisateur simple : lecture seule des radiogrammes, boîtes, campagnes, lots et relances de ses sites — pas de panier, aucune action). La page `Administration → Statistiques` montre les KPI du périmètre : vue nationale pour le super admin, statistiques de ses sites pour un admin de site
 - **Dashboard** : compteurs réels + emprunts en retard + emprunts en cours
 
 ## Stack
@@ -55,7 +59,7 @@ symfony serve      # → https://127.0.0.1:8000
 Créer le premier utilisateur :
 
 ```bash
-bin/console app:create-user admin@exemple.fr --password='MotDePasse' --role=ROLE_ADMIN
+bin/console app:create-user admin@exemple.fr --password='MotDePasse' --role=ROLE_ADMIN --site=PEN
 ```
 
 Services dev :
@@ -67,6 +71,20 @@ Services dev :
 | Mailpit | `http://localhost:8025` (SMTP `:1025`) |
 
 ## Import des données
+
+### Depuis l'application (administrateurs)
+
+Menu **Import** : déposer les fichiers `.xls`, `.xlsx` ou `.csv`, ou analyser le dossier `datas/`. L'analyse indique la compatibilité de chaque fichier, les doublons et les rejets, sans rien écrire. La confirmation enregistre les radiogrammes et crée les boîtes. Le bouton « Télécharger le fichier Excel regroupé » produit un classeur unique, avec une feuille des rejets.
+
+Le bouton « Analyser le dossier datas/ » lit le dossier `datas/` du projet **sur le serveur** : rien n'est à envoyer, les fichiers y sont déposés par un autre moyen (sous-dossiers inclus). Pour utiliser un autre emplacement, définir `DATAS_DIR` dans `.env.local`.
+
+**Erreurs à corriger** : les lignes refusées par l'analyse sont rangées d'office dans `radiogrammes_errors`. La page `/imports/erreurs` (lien « Erreurs à corriger », compteur dans le menu) les liste : « Corriger » ouvre un formulaire pré-rempli qui enregistre la soudure une fois valide, « Ignorer » écarte la ligne. La **correction en masse** applique la même valeur à un champ (ex. « Tranche ») sur les lignes cochées ou sur tout le résultat filtré ; chaque ligne est revalidée, les lignes devenues valides sont importées. Le badge du menu Import affiche le nombre de lignes en attente.
+
+**Exporter la base** : le formulaire en bas de la page Import télécharge un Excel de toutes les soudures en base, filtré par site et par tranche (`/imports/exporter?site=PEN&tranche=1`).
+
+`php.ini`, à la racine du projet, relève les limites d'envoi pour `symfony serve`. En production, reporter ces valeurs dans la configuration PHP.
+
+### En ligne de commande
 
 Déposez les fichiers dans `datas/` (gitignoré — CSV et `.xls` dans des sous-dossiers sont scannés récursivement) :
 

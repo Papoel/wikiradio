@@ -15,20 +15,61 @@
                 <a class="brand" href="{{ path('app_home') }}">WikiRadio</a>
                 {% if app.user %}
                     {% set route = app.request.attributes.get('_route')|default('') %}
+                    {% set nb_erreurs = is_granted('ROLE_ADMIN') ? erreurs_import.countUnresolved(app.user.isSuperAdmin ? null : app.user.sites) : 0 %}
+                    {% set nb_obs = is_granted('ROLE_ADMIN') ? observations_repo.countEnAttente(app.user.isSuperAdmin ? null : app.user.sites) : 0 %}
                     <ul class="nav-links">
-                        <li><a href="{{ path('app_home') }}" {{ route == 'app_home' ? 'aria-current="page"' }}>Accueil</a></li>
-                        <li><a href="{{ path('app_radiogramme_index') }}" {{ route starts with 'app_radiogramme' ? 'aria-current="page"' }}>Radiogrammes</a></li>
-                        <li><a href="{{ path('app_campagne_index') }}" {{ route starts with 'app_campagne' or route starts with 'app_lot' ? 'aria-current="page"' }}>Campagnes</a></li>
-                        <li><a href="{{ path('app_boite_index') }}" {{ route starts with 'app_boite' ? 'aria-current="page"' }}>Boîtes</a></li>
-                        <li><a href="{{ path('app_relance_index') }}" {{ route starts with 'app_relance' ? 'aria-current="page"' }}>Relances</a></li>
+                        <li>
+                            <a href="{{ path('app_home') }}" {{ route == 'app_home' ? 'aria-current="page"' }}>Accueil</a>
+                        </li>
+                        <li class="nav-group">
+                            <details class="nav-dropdown">
+                                <summary {{ route starts with 'app_radiogramme' or route starts with 'app_boite' ? 'aria-current="page"' }}>Archives</summary>
+                                <ul class="nav-menu">
+                                    <li><a href="{{ path('app_radiogramme_index') }}" {{ route starts with 'app_radiogramme' ? 'aria-current="page"' }}>Radiogrammes</a></li>
+                                    <li><a href="{{ path('app_boite_index') }}" {{ route starts with 'app_boite' ? 'aria-current="page"' }}>Boîtes</a></li>
+                                </ul>
+                            </details>
+                        </li>
+                        <li class="nav-group">
+                            <details class="nav-dropdown">
+                                <summary {{ route starts with 'app_campagne' or route starts with 'app_lot' or route starts with 'app_relance' ? 'aria-current="page"' }}>Campagnes</summary>
+                                <ul class="nav-menu">
+                                    <li><a href="{{ path('app_campagne_index') }}" {{ route starts with 'app_campagne' or route starts with 'app_lot' ? 'aria-current="page"' }}>Campagnes</a></li>
+                                    <li><a href="{{ path('app_relance_index') }}" {{ route starts with 'app_relance' ? 'aria-current="page"' }}>Relances</a></li>
+                                </ul>
+                            </details>
+                        </li>
                         {% if is_granted('ROLE_ADMIN') %}
-                        <li><a href="{{ path('app_mouvement_index') }}" {{ route starts with 'app_mouvement' ? 'aria-current="page"' }}>Mouvements</a></li>
+                        <li class="nav-group">
+                            <details class="nav-dropdown">
+                                <summary {{ route starts with 'app_import' or route starts with 'app_mouvement' or route starts with 'app_acces' or route starts with 'app_admin' or route starts with 'app_observation' ? 'aria-current="page"' }}>Administration{% if nb_erreurs > 0 %} <span class="basket-count" title="Erreurs d'import à corriger">{{ nb_erreurs }}</span>{% endif %}</summary>
+                                <ul class="nav-menu">
+                                    <li><a href="{{ path('app_admin_index') }}" {{ route == 'app_admin_index' ? 'aria-current="page"' }}>Statistiques</a></li>
+                                    <li><a href="{{ path('app_import_index') }}" {{ route == 'app_import_index' or route == 'app_import_show' ? 'aria-current="page"' }}>Import</a></li>
+                                    <li><a href="{{ path('app_import_erreurs') }}" {{ route starts with 'app_import_erreur' ? 'aria-current="page"' }}>Erreurs d'import{% if nb_erreurs > 0 %} <span class="nav-badge">{{ nb_erreurs }}</span>{% endif %}</a></li>
+                                    <li><a href="{{ path('app_observation_index') }}" {{ route starts with 'app_observation' ? 'aria-current="page"' }}>Observations sur boîtes{% if nb_obs > 0 %} <span class="nav-badge">{{ nb_obs }}</span>{% endif %}</a></li>
+                                    {% if is_granted('ROLE_SUPER_ADMIN') %}
+                                    <li><a href="{{ path('app_mouvement_index') }}" {{ route starts with 'app_mouvement' ? 'aria-current="page"' }}>Journal des mouvements</a></li>
+                                    {% endif %}
+                                    <li><a href="{{ path('app_acces_index') }}" {{ route starts with 'app_acces' ? 'aria-current="page"' }}>Gestion des accès</a></li>
+                                    {% if is_granted('ROLE_SUPER_ADMIN') %}
+                                    <li><a href="{{ path('app_admin_base_index') }}" {{ route starts with 'app_admin_base' ? 'aria-current="page"' }}>Base de données</a></li>
+                                    {% endif %}
+                                </ul>
+                            </details>
+                        </li>
                         {% endif %}
                     </ul>
                     <div class="nav-user">
+                        {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_RESPONSABLE') %}
                         <a class="basket-link" href="{{ path('app_panier_index') }}" {{ route starts with 'app_panier' ? 'aria-current="page"' }}>Panier{% if basket.count > 0 %} <span class="basket-count">{{ basket.count }}</span>{% endif %}</a>
-                        <span class="user-email">{{ app.user.email }}</span>
-                        <a class="btn btn-outline" href="{{ path('app_logout') }}">Déconnexion</a>
+                        {% endif %}
+                        <details class="nav-dropdown nav-user-menu">
+                            <summary>{{ app.user.email }}</summary>
+                            <ul class="nav-menu nav-menu-right">
+                                <li><a href="{{ path('app_logout') }}">Déconnexion</a></li>
+                            </ul>
+                        </details>
                     </div>
                 {% endif %}
             </nav>

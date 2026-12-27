@@ -1,0 +1,131 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Gestion des accès{% endblock %}
+
+{% block body %}
+<div class="page-head">
+    <div>
+        <h1>Gestion des accès</h1>
+        <p class="page-subtitle">Chaque utilisateur voit les radiogrammes des sites qui lui sont attribués. Un admin de site gère les accès et les imports de ses sites ; le super administrateur voit tout.</p>
+    </div>
+</div>
+
+<div class="info-panel">
+    <div class="panel-heading"><h2>Nouvel utilisateur</h2></div>
+    <form method="post" action="{{ path('app_acces_new') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('acces_new') }}">
+        <div class="form-grid">
+            <div class="form-group">
+                <label for="email">Adresse e-mail</label>
+                <input type="email" id="email" name="email" required autocomplete="off">
+            </div>
+            <div class="form-group">
+                <label for="nom">Nom</label>
+                <input type="text" id="nom" name="nom" maxlength="180" placeholder="Ex. : Bruce Wayne" autocomplete="off">
+                <small class="muted">(optionnel)</small>
+            </div>
+            <div class="form-group">
+                <label for="password">Mot de passe</label>
+                <div class="pwd-field">
+                    <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password">
+                    {{ include('_oeil_mdp.html.twig') }}
+                </div>
+                <small class="muted">8 caractères minimum.</small>
+            </div>
+            <div class="form-group form-group-full">
+                <label>Rôle</label>
+                <div class="checkbox-field">
+                    <label>
+                        <input type="radio" name="role" value="" checked> Utilisateur
+                        <small class="muted">- voit les sites cochés, travaille sur les campagnes</small>
+                    </label>
+                    <br>
+                    <label>
+                        <input type="radio" name="role" value="ROLE_RESPONSABLE"> Responsable d'entreprise
+                        <small class="muted">- gère les soudures de son lot depuis son panier</small>
+                    </label>
+                    {% if peut_creer_admin %}
+                    <br>
+                    <label>
+                        <input type="radio" name="role" value="ROLE_ADMIN"> Admin de site 
+                        <small class="muted">- gère les accès et les imports de ses sites</small>
+                    </label>
+                    <br>
+                    <label>
+                        <input type="radio" name="role" value="ROLE_SUPER_ADMIN"> Super administrateur 
+                        <small class="muted">- tous les droits, tous les sites</small>
+                    </label>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="form-group form-group-full">
+                <label>Sites visibles <small class="muted">(ignoré pour un super administrateur)</small></label>
+                <div class="sites-checks">
+                    {% for site in sites %}
+                        <label class="chip site-check"><input type="checkbox" name="sites[]" value="{{ site }}"> {{ site }}</label>
+                    {% else %}
+                        <span class="muted">Aucun site en base pour l'instant.</span>
+                    {% endfor %}
+                </div>
+                {% if peut_creer_admin %}
+                <input type="text" name="sites_libres" placeholder="Autre site non référencé, ex. BEL (plusieurs codes séparés par des virgules)" autocomplete="off">
+                {% endif %}
+            </div>
+        </div>
+        <div class="panel-footer">
+            <button type="submit" class="btn btn-primary">Créer l'utilisateur</button>
+        </div>
+    </form>
+</div>
+
+<div class="section">
+    <div class="section-head"><h2>Utilisateurs</h2></div>
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>E-mail</th>
+                    <th>Nom</th>
+                    <th>Rôle</th>
+                    <th>Sites visibles</th>
+                    <th>Créé le</th>
+                    <th class="row-actions"></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for user in users %}
+                <tr>
+                    <td>{{ user.email }}{% if app.user and user.id == app.user.id %} <span class="muted">(vous)</span>{% endif %}</td>
+                    <td>{{ user.nom ?: '—' }}</td>
+                    <td>{% if 'ROLE_SUPER_ADMIN' in user.roles %}<span class="badge-box">Super administrateur</span>{% elseif 'ROLE_ADMIN' in user.roles %}<span class="badge-box">Admin de site</span>{% elseif 'ROLE_RESPONSABLE' in user.roles %}<span class="badge-box">Responsable</span>{% else %}Utilisateur{% endif %}</td>
+                    <td>
+                        {% if 'ROLE_SUPER_ADMIN' in user.roles %}
+                            <span class="muted">Tous les sites</span>
+                        {% elseif user.sites is not empty %}
+                            {% for site in user.sites %}<span class="badge-box">{{ site }}</span> {% endfor %}
+                        {% else %}
+                            <span class="muted">Aucun</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ user.createdAt|date('d/m/Y') }}</td>
+                    <td class="row-actions">
+                        {% if user.id in gerables|keys %}
+                            <a class="btn btn-small" href="{{ path('app_acces_edit', {id: user.id}) }}">Modifier</a>
+                        {% endif %}
+                        {% if user.id in supprimables|keys and user.id != app.user.id %}
+                            <form method="post" action="{{ path('app_acces_delete', {id: user.id}) }}" onsubmit="return confirm('Supprimer {{ user.email }} ?')">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token('acces_delete') }}">
+                                <button type="submit" class="btn btn-small btn-danger">Supprimer</button>
+                            </form>
+                        {% endif %}
+                        {% if user.id not in gerables|keys %}
+                            <span class="muted">Hors périmètre</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

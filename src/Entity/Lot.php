@@ -35,6 +35,16 @@ class Lot
     #[ORM\Column(length: 180, nullable: true)]
     private ?string $responsableEmail = null;
 
+    /**
+     * Compte applicatif du responsable, résolu depuis responsableEmail
+     * quand celui-ci correspond à un utilisateur. Le texte libre reste la
+     * source pour les mails et le PDF (le responsable peut n'avoir pas de
+     * compte) ; la FK fiabilise le contrôle d'accès (gereLot).
+     */
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(nullable: true)]
+    private ?User $responsable = null;
+
     // Nullable pour les lots repris de campagnes sans date de fin.
     #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $dateRetourPrevue = null;
@@ -109,6 +119,18 @@ class Lot
     public function setResponsableEmail(?string $responsableEmail): static
     {
         $this->responsableEmail = $responsableEmail;
+
+        return $this;
+    }
+
+    public function getResponsable(): ?User
+    {
+        return $this->responsable;
+    }
+
+    public function setResponsable(?User $responsable): static
+    {
+        $this->responsable = $responsable;
 
         return $this;
     }

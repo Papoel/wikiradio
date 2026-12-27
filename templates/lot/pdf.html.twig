@@ -61,9 +61,12 @@
         <tr>
             <td class="lbl">Retour des boîtes au plus tard</td>
             <td><strong>{{ lot.dateRetourPrevue ? lot.dateRetourPrevue|date('d/m/Y') : '—' }}</strong></td>
-            <td class="lbl">Contenu</td><td>{{ lot.soudures|length }} soudure(s) — {{ boites|length }} boîte(s) à retirer</td>
+            <td class="lbl">Contenu</td><td>{{ lot.soudures|length }} soudure(s) — {{ boites|length }} boîte(s)</td>
         </tr>
     </table>
+
+    {% set transmises = boites|filter(b => b.empruntEnCours is not null)|sort((a, b) => a.numero <=> b.numero) %}
+    {% set archives = boites|filter(b => b.empruntEnCours is null)|sort((a, b) => a.numero <=> b.numero) %}
 
     <h2>Soudures à tirer</h2>
     <table class="data">
@@ -93,13 +96,44 @@
         </tbody>
     </table>
 
-    <h2>Récapitulatif des boîtes à retirer aux archives ({{ boites|length }})</h2>
+    <h2>Boîtes transmises ({{ transmises|length }})</h2>
+    {% if transmises is empty %}
+        <p>Aucune boîte transmise à ce jour.</p>
+    {% else %}
     <table class="data">
         <thead>
-            <tr><th>Boîte</th><th>Travée</th><th>Armoire</th><th>Étagère</th><th>Soudures concernées</th><th>Retirée le / signature</th></tr>
+            <tr><th>Boîte</th><th>Travée</th><th>Armoire</th><th>Étagère</th><th>Soudures concernées</th><th>Transmise le</th><th>Détenue par</th><th>Retour prévu</th></tr>
         </thead>
         <tbody>
-            {% for b in boites %}
+            {% for b in transmises %}
+            {% set e = b.empruntEnCours %}
+            <tr>
+                <td class="box">{{ b.numero }}</td>
+                <td class="loc">{{ b.traversee }}</td>
+                <td class="loc">{{ b.armoire }}</td>
+                <td class="loc">{{ b.etagere }}</td>
+                <td>
+                    {{ lot.soudures|filter(s => s.radiogramme.boite == b.numero)|map(s => s.radiogramme.systeme ~ ' ' ~ s.radiogramme.repere)|join(', ') }}
+                </td>
+                <td>{{ e.dateSortie|date('d/m/Y') }}</td>
+                <td>{{ e.lot ? e.lot.entreprise : (e.entreprise ?? e.emprunteur) }}</td>
+                <td>{{ e.dateRetourPrevue|date('d/m/Y') }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+
+    <h2>Boîtes encore aux archives, à retirer ({{ archives|length }})</h2>
+    {% if archives is empty %}
+        <p>Toutes les boîtes du lot ont été transmises.</p>
+    {% else %}
+    <table class="data">
+        <thead>
+            <tr><th>Boîte</th><th>Travée</th><th>Armoire</th><th>Étagère</th><th>Soudures concernées</th><th>Sortie le / signature</th></tr>
+        </thead>
+        <tbody>
+            {% for b in archives %}
             <tr>
                 <td class="box">{{ b.numero }}</td>
                 <td class="loc">{{ b.traversee }}</td>
@@ -113,6 +147,7 @@
             {% endfor %}
         </tbody>
     </table>
+    {% endif %}
 
     <table class="signature">
         <tr>

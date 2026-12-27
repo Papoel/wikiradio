@@ -45,13 +45,26 @@
 </form>
 
 {% if total > 0 %}
-    <p class="muted">{{ total }} soudure(s) trouvée(s){{ total > resultats|length ? ', les ' ~ resultats|length ~ ' premières sont affichées' }}</p>
+    <form method="post" action="{{ path('app_campagne_add_soudures', {id: campagne.id}) }}" id="ajout">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('campagne_add_soudures') }}">
+        <input type="hidden" name="ctx" value="{{ app.request.queryString }}">
+        <input type="hidden" name="lot_id" value="{{ lot ? lot.id }}">
+    </form>
+    <p class="muted">{{ total }} soudure(s) trouvée(s), page {{ result.page }} sur {{ result.pages }}</p>
     <div class="table-wrapper">
         <table class="data-table">
-            <thead><tr><th>Tranche</th><th>Système</th><th>Iso</th><th>Repère</th><th>Visite</th><th>Localisation</th><th>Boîte</th><th></th></tr></thead>
+            <thead><tr>
+                <th class="checkbox-col"><input type="checkbox" aria-label="Tout sélectionner" onclick="document.querySelectorAll('.soudure-check').forEach(c => c.checked = this.checked)"></th>
+                <th>Tranche</th><th>Système</th><th>Iso</th><th>Repère</th><th>Visite</th><th>Localisation</th><th>Boîte</th><th></th>
+            </tr></thead>
             <tbody>
                 {% for r in resultats %}
                 <tr>
+                    <td class="checkbox-col" data-label="Sélection">
+                        {% if presents[r.id] is not defined %}
+                            <input type="checkbox" class="soudure-check" name="radiogrammes[]" value="{{ r.id }}" form="ajout" aria-label="Sélectionner la soudure {{ r.repere }}">
+                        {% endif %}
+                    </td>
                     <td data-label="Tranche">{{ r.tranche }}{{ r.ligne }}{{ r.bigramme }}</td>
                     <td data-label="Système">{{ r.systeme }}</td>
                     <td data-label="Iso">{{ r.iso }}</td>
@@ -62,13 +75,6 @@
                     <td class="row-actions">
                         {% if presents[r.id] is defined %}
                             <span class="badge-statut statut-terminee">Déjà ajoutée</span>
-                        {% else %}
-                            <form method="post" action="{{ path('app_campagne_add_soudure', {id: campagne.id, radiogrammeId: r.id}) }}">
-                                <input type="hidden" name="_csrf_token" value="{{ csrf_token('campagne_add_soudure') }}">
-                                <input type="hidden" name="ctx" value="{{ app.request.queryString }}">
-                                <input type="hidden" name="lot_id" value="{{ lot ? lot.id }}">
-                                <button type="submit" class="btn-small">Ajouter</button>
-                            </form>
                         {% endif %}
                     </td>
                 </tr>
@@ -76,7 +82,12 @@
             </tbody>
         </table>
     </div>
-{% elseif criteria|length > 1 %}
+    <div class="selection-bar">
+        <span class="selection-count" data-selection="radiogrammes[]">0 ligne(s) cochée(s)</span>
+        <button type="submit" form="ajout" class="btn btn-primary">Ajouter la sélection{{ lot ? ' au lot ' ~ lot.entreprise : ' à la campagne' }}</button>
+    </div>
+    {{ include('_pagination.html.twig', {route: 'app_campagne_search_soudure', result: result, criteria: criteria|merge({id: campagne.id})|merge(lot ? {lot: lot.id} : {})}) }}
+{% elseif criteria is not empty %}
     <div class="empty-state">Aucune soudure ne correspond à ces critères.</div>
 {% else %}
     <div class="empty-state">Lancez une recherche pour ajouter des soudures à la campagne.</div>

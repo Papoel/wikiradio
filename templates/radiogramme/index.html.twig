@@ -8,6 +8,9 @@
         <h1>Radiogrammes</h1>
         <p class="page-subtitle">{{ result.total|number_format(0, ',', ' ') }} résultat{{ result.total > 1 ? 's' }}</p>
     </div>
+    {% if is_granted('ROLE_ADMIN') %}
+        <a href="{{ path('app_import_index') }}" class="btn btn-primary">Importer des fichiers Excel</a>
+    {% endif %}
 </div>
 
 <form method="get" action="{{ path('app_radiogramme_index') }}" class="filter-bar">
@@ -34,25 +37,32 @@
     </div>
 </form>
 
+{% set panier = is_granted('ROLE_ADMIN') or is_granted('ROLE_RESPONSABLE') %}
 {% if result.items is empty %}
     <div class="empty-state">Aucun radiogramme ne correspond à ces critères.</div>
 {% else %}
-<form method="post" action="{{ path('app_panier_add') }}">
+{% if panier %}<form method="post" action="{{ path('app_panier_add') }}">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token('panier_add') }}">
+
+    <div class="selection-bar">
+        <span class="selection-count" data-selection="radiogrammes[]">0 ligne(s) cochée(s)</span>
+        <button type="submit" class="btn btn-primary">Ajouter la sélection au panier</button>
+    </div>{% endif %}
+
     <div class="table-wrapper">
         <table class="data-table">
             <thead>
                 <tr>
-                    <th class="checkbox-col"><input type="checkbox" aria-label="Tout sélectionner" onclick="document.querySelectorAll('.row-check').forEach(c => c.checked = this.checked)"></th>
+                    {% if panier %}<th class="checkbox-col"><input type="checkbox" aria-label="Tout sélectionner" onclick="document.querySelectorAll('.row-check').forEach(c => c.checked = this.checked)"></th>{% endif %}
                     <th>Tranche</th><th>Système</th><th>Iso</th><th>Repère</th><th>Visite</th><th>Date</th><th>Localisation</th><th>Boîte</th><th></th>
                 </tr>
             </thead>
             <tbody>
                 {% for r in result.items %}
                 <tr>
-                    <td class="checkbox-col" data-label="Sélection">
+                    {% if panier %}<td class="checkbox-col" data-label="Sélection">
                         <input type="checkbox" class="row-check" name="radiogrammes[]" value="{{ r.id }}" aria-label="Sélectionner {{ r.repere }}">
-                    </td>
+                    </td>{% endif %}
                     <td data-label="Tranche">{{ r.tranche }}{{ r.ligne }}{{ r.bigramme }}</td>
                     <td data-label="Système">{{ r.systeme }}</td>
                     <td data-label="Iso">{{ r.iso }}</td>
@@ -67,11 +77,8 @@
             </tbody>
         </table>
     </div>
-    <div class="selection-bar">
-        <span class="selection-count" data-selection="radiogrammes[]">0 ligne(s) cochée(s)</span>
-        <button type="submit" class="btn btn-primary">Ajouter la sélection au panier</button>
-    </div>
-</form>
+
+{% if panier %}</form>{% endif %}
 
 {{ include('_pagination.html.twig', {route: 'app_radiogramme_index'}) }}
 {% endif %}

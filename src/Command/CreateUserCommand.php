@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Entity\Lot;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -18,7 +19,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 #[AsCommand(
     name: 'app:create-user',
-    description: 'Crée un utilisateur WikiRadio (admin par défaut)',
+    description: 'Crée un utilisateur WikiRadio (super admin par défaut)',
 )]
 class CreateUserCommand extends Command
 {
@@ -35,7 +36,9 @@ class CreateUserCommand extends Command
         $this
             ->addArgument('email', InputArgument::REQUIRED, 'Adresse email de l\'utilisateur')
             ->addOption('password', 'p', InputOption::VALUE_REQUIRED, 'Mot de passe (demandé interactivement sinon)')
-            ->addOption('role', 'r', InputOption::VALUE_REQUIRED, 'Rôle attribué', 'ROLE_ADMIN');
+            ->addOption('role', 'r', InputOption::VALUE_REQUIRED, 'Rôle attribué : ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RESPONSABLE ou vide', 'ROLE_SUPER_ADMIN')
+            ->addOption('site', 's', InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Sites visibles (répétable)')
+            ->addOption('nom', null, InputOption::VALUE_REQUIRED, 'Nom affiché dans les suivis et le journal');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -62,10 +65,21 @@ class CreateUserCommand extends Command
 
         $user = (new User())
             ->setEmail($email)
+            ->setNom($input->getOption('nom'))
             ->setRoles([(string) $input->getOption('role')])
+            ->setSites($input->getOption('site'))
             ->setPassword($this->passwordHasher->hashPassword(new User(), $password));
 
         $this->entityManager->persist($user);
+        // Rattache les lots déclarés avec cet e-mail de responsable ;
+        // les sites de leurs campagnes rejoignent son périmètre de lecture.
+        $lots = $this->entityManager->getRepository(Lot::class)->findNonResolusPourEmail(mb_strtolower($email));
+        foreach ($lots as $lot) {
+            $lot->setResponsable($user);
+            if ($user->isResponsable()) {
+                $user->addSite($lot->getCampagne()->getSite());
+            }
+        }
         $this->entityManager->flush();
 
         $style->success("Utilisateur « {$email} » créé avec le rôle " . implode(', ', $user->getRoles()));

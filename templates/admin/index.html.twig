@@ -1,0 +1,135 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Statistiques{% endblock %}
+
+{% block body %}
+<div class="page-head">
+    <div>
+        <h1>Statistiques</h1>
+        <p class="page-subtitle">
+            {% if perimetre is null %}
+                Vue nationale — tous les sites.
+            {% else %}
+                Périmètre : {{ perimetre is empty ? 'aucun site' : perimetre|join(', ') }}.
+            {% endif %}
+        </p>
+    </div>
+</div>
+
+<div class="stats-grid">
+    <a class="stat-card" href="{{ path('app_radiogramme_index') }}">
+        <div class="stat-value">{{ totaux.radiogrammes|number_format(0, ',', ' ') }}</div>
+        <div class="stat-label">Radiogrammes</div>
+    </a>
+    <a class="stat-card" href="{{ path('app_boite_index') }}">
+        <div class="stat-value">{{ totaux.boites|number_format(0, ',', ' ') }}</div>
+        <div class="stat-label">Boîtes dont {{ totaux.sorties }} sortie(s)</div>
+    </a>
+    <a class="stat-card" href="{{ path('app_relance_index') }}">
+        <div class="stat-value">{{ totaux.emprunts|number_format(0, ',', ' ') }}</div>
+        <div class="stat-label">Emprunts en cours</div>
+    </a>
+    <a class="stat-card {{ totaux.retards > 0 ? 'stat-card-alert' }}" href="{{ path('app_relance_index') }}">
+        <div class="stat-value">{{ totaux.retards }}</div>
+        <div class="stat-label">Emprunts en retard</div>
+    </a>
+    <a class="stat-card" href="{{ path('app_campagne_index') }}">
+        <div class="stat-value">{{ totaux.campagnes_actives }}</div>
+        <div class="stat-label">Campagnes actives</div>
+    </a>
+    <a class="stat-card {{ totaux.erreurs > 0 ? 'stat-card-alert' }}" href="{{ path('app_import_erreurs') }}">
+        <div class="stat-value">{{ totaux.erreurs }}</div>
+        <div class="stat-label">Erreurs d'import à corriger</div>
+    </a>
+    <a class="stat-card {{ totaux.observations > 0 ? 'stat-card-alert' }}" href="{{ path('app_observation_index') }}">
+        <div class="stat-value">{{ totaux.observations }}</div>
+        <div class="stat-label">Observations en attente{{ totaux.observations_traitees > 0 ? ' · ' ~ totaux.observations_traitees ~ ' traitée(s)' }}</div>
+    </a>
+    {% if perimetre is null %}
+    <a class="stat-card" href="{{ path('app_acces_index') }}">
+        <div class="stat-value">{{ utilisateurs }}</div>
+        <div class="stat-label">Utilisateurs</div>
+    </a>
+    {% endif %}
+</div>
+
+<div class="section">
+    <div class="section-head"><h2>{{ perimetre is null ? 'Vue par site' : 'Votre site' }}</h2></div>
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Site</th>
+                    <th class="num">Radiogrammes</th>
+                    <th class="num">IPS</th>
+                    <th class="num">QS</th>
+                    <th class="num">Boîtes</th>
+                    <th class="num">Sorties</th>
+                    <th class="num">Emprunts</th>
+                    <th class="num">Retards</th>
+                    <th class="num">Campagnes actives</th>
+                    <th class="num">Erreurs</th>
+                    <th class="num">Obs. en attente</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ligne in par_site %}
+                <tr>
+                    <td><span class="badge-box">{{ ligne.site }}</span></td>
+                    <td class="num">{{ ligne.radiogrammes|number_format(0, ',', ' ') }}</td>
+                    <td class="num">{{ ligne.ips|number_format(0, ',', ' ') }}</td>
+                    <td class="num">{{ ligne.qs|number_format(0, ',', ' ') }}</td>
+                    <td class="num">{{ ligne.boites|number_format(0, ',', ' ') }}</td>
+                    <td class="num">{{ ligne.sorties }}</td>
+                    <td class="num">{{ ligne.emprunts }}</td>
+                    <td class="num{% if ligne.retards > 0 %} alert-num{% endif %}">{{ ligne.retards }}</td>
+                    <td class="num">{{ ligne.campagnes_actives }}</td>
+                    <td class="num{% if ligne.erreurs > 0 %} alert-num{% endif %}">{{ ligne.erreurs }}</td>
+                    <td class="num{% if ligne.observations > 0 %} alert-num{% endif %}">{{ ligne.observations }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="11" class="muted">Aucune donnée dans votre périmètre.</td></tr>
+                {% endfor %}
+            </tbody>
+            {% if par_site|length > 1 %}
+            <tfoot>
+                <tr>
+                    <th>{{ perimetre is null ? 'National' : 'Total' }}</th>
+                    <th class="num">{{ totaux.radiogrammes|number_format(0, ',', ' ') }}</th>
+                    <th class="num">{{ totaux.ips|number_format(0, ',', ' ') }}</th>
+                    <th class="num">{{ totaux.qs|number_format(0, ',', ' ') }}</th>
+                    <th class="num">{{ totaux.boites|number_format(0, ',', ' ') }}</th>
+                    <th class="num">{{ totaux.sorties }}</th>
+                    <th class="num">{{ totaux.emprunts }}</th>
+                    <th class="num">{{ totaux.retards }}</th>
+                    <th class="num">{{ totaux.campagnes_actives }}</th>
+                    <th class="num">{{ totaux.erreurs }}</th>
+                    <th class="num">{{ totaux.observations }}</th>
+                </tr>
+            </tfoot>
+            {% endif %}
+        </table>
+    </div>
+</div>
+
+{% if tranches is not empty %}
+<div class="section">
+    <div class="section-head"><h2>Radiogrammes par tranche</h2></div>
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead>
+                <tr><th>Tranche</th><th class="num">Radiogrammes</th></tr>
+            </thead>
+            <tbody>
+                {% for ligne in tranches %}
+                <tr>
+                    <td>Tranche {{ ligne.tranche }}</td>
+                    <td class="num">{{ ligne.radiogrammes|number_format(0, ',', ' ') }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

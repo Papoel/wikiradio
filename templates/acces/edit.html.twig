@@ -1,0 +1,75 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Accès — {{ user.email }}{% endblock %}
+
+{% block body %}
+<div class="container-narrow">
+    <a href="{{ path('app_acces_index') }}" class="back-link">← Gestion des accès</a>
+    <div class="page-head">
+        <div>
+            <h1>Accès de {{ user.email }}</h1>
+            <p class="page-subtitle">L'utilisateur ne voit que les radiogrammes des sites cochés.</p>
+        </div>
+    </div>
+
+    <form method="post" class="info-panel">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('acces_edit') }}">
+        <div class="form-group">
+            <label for="nom">Nom <small class="muted">(optionnel — affiché dans les suivis et le journal)</small></label>
+            <input type="text" id="nom" name="nom" maxlength="180" value="{{ user.nom }}" autocomplete="off">
+        </div>
+        {% set role_actuel = 'ROLE_SUPER_ADMIN' in user.roles ? 'ROLE_SUPER_ADMIN' : ('ROLE_ADMIN' in user.roles ? 'ROLE_ADMIN' : ('ROLE_RESPONSABLE' in user.roles ? 'ROLE_RESPONSABLE' : '')) %}
+        <div class="form-group">
+            <label>Rôle</label>
+            <div class="checkbox-field">
+                <label>
+                    <input type="radio" name="role" value="" {{ role_actuel == '' ? 'checked' }}> Utilisateur
+                    <small class="muted">- voit les sites cochés, travaille sur les campagnes</small>
+                </label>
+                <br>
+                <label>
+                    <input type="radio" name="role" value="ROLE_RESPONSABLE" {{ role_actuel == 'ROLE_RESPONSABLE' ? 'checked' }}> Responsable d'entreprise
+                    <small class="muted">- gère les soudures de son lot depuis son panier</small>
+                </label>
+                {% if peut_gerer_roles %}
+                <br>
+                <label>
+                    <input type="radio" name="role" value="ROLE_ADMIN" {{ role_actuel == 'ROLE_ADMIN' ? 'checked' }}> Admin de site 
+                    <small class="muted">- gère les accès et les imports de ses sites</small>
+                </label>
+                <br>
+                <label>
+                    <input type="radio" name="role" value="ROLE_SUPER_ADMIN" {{ role_actuel == 'ROLE_SUPER_ADMIN' ? 'checked' }}> Super administrateur 
+                    <small class="muted">- tous les droits, tous les sites</small>
+                </label>
+                {% endif %}
+            </div>
+        </div>
+        <div class="form-group">
+            <label>Sites visibles <small class="muted">(ignoré pour un super administrateur)</small></label>
+            <div class="sites-checks">
+                {% for site in sites %}
+                    <label class="chip site-check"><input type="checkbox" name="sites[]" value="{{ site }}" {{ site in user.sites ? 'checked' }}> {{ site }}</label>
+                {% else %}
+                    <span class="muted">Aucun site en base pour l'instant.</span>
+                {% endfor %}
+            </div>
+            {% if peut_gerer_roles %}
+            <input type="text" name="sites_libres" placeholder="Autre site non référencé, ex. BEL (plusieurs codes séparés par des virgules)" autocomplete="off">
+            {% endif %}
+        </div>
+        <div class="form-group">
+            <label for="password">Nouveau mot de passe</label>
+            <div class="pwd-field">
+                <input type="password" id="password" name="password" minlength="8" autocomplete="new-password">
+                {{ include('_oeil_mdp.html.twig') }}
+            </div>
+            <small class="muted">Laisser vide pour le conserver.</small>
+        </div>
+        <div class="panel-footer">
+            <a href="{{ path('app_acces_index') }}" class="btn btn-reset">Annuler</a>
+            <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

@@ -21,7 +21,7 @@
     </a>
     <a class="stat-card" href="{{ path('app_campagne_index') }}">
         <div class="stat-value">{{ campagnesEnCours }}</div>
-        <div class="stat-label">Campagnes en cours</div>
+        <div class="stat-label">Campagnes actives</div>
     </a>
     <a class="stat-card" href="{{ path('app_boite_index', {statut: 'sortie'}) }}">
         <div class="stat-value">{{ boitesSorties }}</div>
@@ -31,6 +31,10 @@
         <div class="stat-value">{{ empruntsEnRetard }}</div>
         <div class="stat-label">Emprunts en retard</div>
     </div>
+    <a class="stat-card {{ observations.en_attente > 0 ? 'stat-card-alert' }}" href="{{ path('app_observation_index') }}">
+        <div class="stat-value">{{ observations.en_attente }}</div>
+        <div class="stat-label">Observations en attente{{ observations.traitee > 0 ? ' · ' ~ observations.traitee ~ ' traitée(s)' }}</div>
+    </a>
 </div>
 
 {% if retards is not empty %}

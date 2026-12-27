@@ -17,4 +17,32 @@ class UserRepository extends ServiceEntityRepository
     {
         parent::__construct($registry, User::class);
     }
+
+    /**
+     * Admins de site dont le périmètre contient ce site
+     * (roles et sites sont des tableaux JSON).
+     *
+     * @return User[]
+     */
+    public function findAdminsDuSite(string $site): array
+    {
+        return $this->createQueryBuilder('u')
+            ->andWhere('u.roles LIKE :role')->setParameter('role', '%"ROLE_ADMIN"%')
+            ->andWhere('u.sites LIKE :site')->setParameter('site', '%"' . $site . '"%')
+            ->getQuery()->getResult();
+    }
+
+    /**
+     * Comptes responsables d'entreprise, proposés dans le formulaire de lot.
+     *
+     * @return User[]
+     */
+    public function findResponsables(): array
+    {
+        return $this->createQueryBuilder('u')
+            ->andWhere('u.roles LIKE :role')->setParameter('role', '%"ROLE_RESPONSABLE"%')
+            ->orderBy('u.nom', 'ASC')
+            ->addOrderBy('u.email', 'ASC')
+            ->getQuery()->getResult();
+    }
 }

@@ -7,6 +7,9 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    # Dossier lu par le bouton « Analyser le dossier datas/ » de la page Import.
+    # Surcharge possible avec la variable d'environnement DATAS_DIR dans .env.local.
+    app.datas_dir: '%kernel.project_dir%/datas'
 
 services:
     # default configuration for services in *this* file

@@ -33,11 +33,13 @@ class RadiogrammeRepository extends ServiceEntityRepository
      *
      * @param array<string, string> $criteria critères issus de la query string
      *
+     * @param list<string>|null $sites sites autorisés, null = tous
+     *
      * @return array{items: list<Radiogramme>, total: int, page: int, pages: int}
      */
-    public function search(array $criteria, int $page = 1): array
+    public function search(array $criteria, int $page = 1, ?array $sites = null): array
     {
-        $qb = $this->buildSearchQuery($criteria);
+        $qb = $this->buildSearchQuery($criteria, $sites);
         $qb->orderBy('r.tranche', 'ASC')
             ->addOrderBy('r.systeme', 'ASC')
             ->addOrderBy('r.repere', 'ASC')
@@ -61,9 +63,9 @@ class RadiogrammeRepository extends ServiceEntityRepository
      *
      * @param array<string, string> $criteria
      */
-    public function countByCriteria(array $criteria): int
+    public function countByCriteria(array $criteria, ?array $sites = null): int
     {
-        return (int) $this->buildSearchQuery($criteria)
+        return (int) $this->buildSearchQuery($criteria, $sites)
             ->select('COUNT(r.id)')
             ->getQuery()
             ->getSingleScalarResult();
@@ -72,26 +74,38 @@ class RadiogrammeRepository extends ServiceEntityRepository
     /**
      * Valeurs distinctes pour alimenter les listes déroulantes des filtres.
      *
+     * @param list<string>|null $sites sites autorisés, null = tous
+     *
      * @return array{tranches: list<int>, systemes: list<string>, sites: list<string>, visites: list<string>, annees: list<string>}
      */
-    public function getFilterOptions(): array
+    public function getFilterOptions(?array $sites = null): array
     {
-        $scalar = fn (string $field): array => array_map(
-            static fn (array $row): string => (string) current($row),
-            $this->createQueryBuilder('r')
+        $scalar = function (string $field) use ($sites): array {
+            $qb = $this->createQueryBuilder('r')
                 ->select('DISTINCT r.' . $field)
                 ->where('r.' . $field . ' IS NOT NULL')
-                ->orderBy('r.' . $field, 'ASC')
-                ->getQuery()
-                ->getArrayResult()
-        );
+                ->orderBy('r.' . $field, 'ASC');
+            $this->limiterSites($qb, $sites);
 
-        $annees = array_map(
-            'strval',
-            $this->getEntityManager()->getConnection()
-                ->executeQuery('SELECT DISTINCT YEAR(date) AS y FROM radiogrammes WHERE date IS NOT NULL ORDER BY y DESC')
-                ->fetchFirstColumn()
-        );
+            return array_map(
+                static fn (array $row): string => (string) current($row),
+                $qb->getQuery()->getArrayResult()
+            );
+        };
+
+        $annees = [];
+        if ($sites !== []) {
+            $sql = 'SELECT DISTINCT YEAR(date) AS y FROM radiogrammes WHERE date IS NOT NULL';
+            if ($sites !== null) {
+                $sql .= ' AND site IN (' . implode(',', array_fill(0, count($sites), '?')) . ')';
+            }
+            $annees = array_map(
+                'strval',
+                $this->getEntityManager()->getConnection()
+                    ->executeQuery($sql . ' ORDER BY y DESC', $sites ?? [])
+                    ->fetchFirstColumn()
+            );
+        }
 
         return [
             'tranches' => $scalar('tranche'),
@@ -104,10 +118,12 @@ class RadiogrammeRepository extends ServiceEntityRepository
 
     /**
      * @param array<string, string> $criteria
+     * @param list<string>|null      $sites    sites autorisés, null = tous
      */
-    private function buildSearchQuery(array $criteria): QueryBuilder
+    private function buildSearchQuery(array $criteria, ?array $sites = null): QueryBuilder
     {
         $qb = $this->createQueryBuilder('r');
+        $this->limiterSites($qb, $sites);
 
         foreach (self::EXACT_FILTERS as $field) {
             if (!empty($criteria[$field])) {
@@ -132,5 +148,23 @@ class RadiogrammeRepository extends ServiceEntityRepository
         }
 
         return $qb;
+    }
+
+    /**
+     * Restreint la requête aux sites autorisés : null = aucune restriction,
+     * liste vide = aucun site donc aucun résultat.
+     *
+     * @param list<string>|null $sites
+     */
+    private function limiterSites(QueryBuilder $qb, ?array $sites): void
+    {
+        if ($sites === null) {
+            return;
+        }
+        if ($sites === []) {
+            $qb->andWhere('1 = 0');
+        } else {
+            $qb->andWhere('r.site IN (:sitesScope)')->setParameter('sitesScope', $sites);
+        }
     }
 }

@@ -43,14 +43,16 @@
                 <td data-label="Dernière relance">{{ ligne.derniere ? ligne.derniere.sentAt|date('d/m/Y H:i') : 'Aucune' }}</td>
                 <td data-label="Prochain envoi">{{ ligne.prochaine|date('d/m/Y') }}</td>
                 <td class="row-actions">
-                    {% if email %}
-                    <form method="post" action="{{ lot ? path('app_relance_lot', {id: lot.id}) : path('app_relance_emprunt', {id: premier.id}) }}" onsubmit="return confirm('Envoyer maintenant la relance à {{ email|e('js') }} ?');">
-                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('relance') }}">
-                        <input type="hidden" name="retour" value="relances">
-                        <button type="submit" class="btn-small">Relancer maintenant</button>
-                    </form>
-                    {% elseif lot %}
-                    <a href="{{ path('app_lot_edit', {id: lot.id}) }}" class="btn-small btn-reset">Ajouter l'e-mail</a>
+                    {% if is_granted('ROLE_ADMIN') %}
+                        {% if email %}
+                        <form method="post" action="{{ lot ? path('app_relance_lot', {id: lot.id}) : path('app_relance_emprunt', {id: premier.id}) }}" onsubmit="return confirm('Envoyer maintenant la relance à {{ email|e('js') }} ?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token('relance') }}">
+                            <input type="hidden" name="retour" value="relances">
+                            <button type="submit" class="btn-small">Relancer maintenant</button>
+                        </form>
+                        {% elseif lot %}
+                        <a href="{{ path('app_lot_edit', {id: lot.id}) }}" class="btn-small btn-reset">Ajouter l'e-mail</a>
+                        {% endif %}
                     {% endif %}
                 </td>
             </tr>

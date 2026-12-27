@@ -1,0 +1,57 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Corriger une ligne rejetée{% endblock %}
+
+{% block body %}
+<div class="container-narrow">
+    <a href="{{ path('app_import_erreurs') }}" class="back-link">← Erreurs d'import</a>
+    <div class="page-head">
+        <div>
+            <h1>Corriger la ligne rejetée</h1>
+            <p class="page-subtitle">
+                {% if erreur.fichier %}Ligne {{ erreur.ligneSource }} de <code>{{ erreur.fichier }}</code>{% else %}Erreur #{{ erreur.id }}{% endif %}
+                · site {{ erreur.site }}
+            </p>
+        </div>
+    </div>
+
+    <div class="alert alert-warning" role="alert">
+        Motif du rejet : <strong>{{ erreur.errorType }}</strong>
+    </div>
+    {% if echec %}
+        <div class="alert alert-error" role="alert">La correction est encore refusée : {{ echec }}</div>
+    {% endif %}
+
+    <form method="post" action="{{ path('app_import_erreur_corriger', {id: erreur.id}) }}" class="info-panel">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('import') }}">
+        <div class="form-grid">
+            {% for champ, label in champs %}
+                {% if champ == 'observation' %}
+                    <div class="form-group form-group-full">
+                        <label for="f-{{ champ }}">{{ label }}</label>
+                        <textarea id="f-{{ champ }}" name="record[{{ champ }}]" rows="2">{{ record[champ]|default('') }}</textarea>
+                    </div>
+                {% elseif champ in ['isIps', 'isQs'] %}
+                    <div class="form-group">
+                        <label for="f-{{ champ }}">{{ label }}</label>
+                        <div class="checkbox-field">
+                            <input type="hidden" name="record[{{ champ }}]" value="">
+                            <input type="checkbox" id="f-{{ champ }}" name="record[{{ champ }}]" value="1" {{ record[champ]|default('') ? 'checked' }}>
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="form-group">
+                        <label for="f-{{ champ }}">{{ label }}</label>
+                        <input type="text" id="f-{{ champ }}" name="record[{{ champ }}]" value="{{ record[champ]|default('') }}"
+                            {% if champ == 'date' %}placeholder="jj/mm/aaaa, mois-aa ou année"{% endif %}>
+                    </div>
+                {% endif %}
+            {% endfor %}
+        </div>
+        <div class="panel-footer">
+            <a href="{{ path('app_import_erreurs') }}" class="btn btn-reset">Annuler</a>
+            <button type="submit" class="btn btn-primary">Valider la correction</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

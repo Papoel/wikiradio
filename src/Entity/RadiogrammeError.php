@@ -103,6 +103,19 @@ class RadiogrammeError
     #[ORM\Column]
     private bool $isResolved = false;
 
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $fichier = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?int $ligneSource = null;
+
+    #[ORM\Column(length: 32, nullable: true)]
+    private ?string $importToken = null;
+
+    /** Valeurs brutes de la ligne rejetée, aux clés canoniques. */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $donnees = null;
+
     public function __construct()
     {
         $this->createdAt = new \DateTime();
@@ -457,6 +470,56 @@ class RadiogrammeError
     public function setIsResolved(bool $isResolved): static
     {
         $this->isResolved = $isResolved;
+
+        return $this;
+    }
+
+    public function getFichier(): ?string
+    {
+        return $this->fichier;
+    }
+
+    public function setFichier(?string $fichier): static
+    {
+        $this->fichier = $fichier;
+
+        return $this;
+    }
+
+    public function getLigneSource(): ?int
+    {
+        return $this->ligneSource;
+    }
+
+    public function setLigneSource(?int $ligneSource): static
+    {
+        $this->ligneSource = $ligneSource;
+
+        return $this;
+    }
+
+    public function getImportToken(): ?string
+    {
+        return $this->importToken;
+    }
+
+    public function setImportToken(?string $importToken): static
+    {
+        $this->importToken = $importToken;
+
+        return $this;
+    }
+
+    /** @return array<string, string>|null */
+    public function getDonnees(): ?array
+    {
+        return $this->donnees;
+    }
+
+    /** @param array<string, string>|null $donnees */
+    public function setDonnees(?array $donnees): static
+    {
+        $this->donnees = $donnees;
 
         return $this;
     }

@@ -7,10 +7,12 @@ namespace App\Controller;
 use App\Entity\Emprunt;
 use App\Entity\Lot;
 use App\Entity\Relance;
+use App\Entity\User;
 use App\Repository\LotRepository;
 use App\Repository\RelanceRepository;
 use App\Services\AuditLogger;
 use App\Services\RelanceService;
+use App\Services\SiteScope;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -25,19 +27,38 @@ class RelanceController extends AbstractController
         private readonly RelanceService $relances,
         private readonly AuditLogger $audit,
         private readonly EntityManagerInterface $entityManager,
+        private readonly SiteScope $scope,
     ) {
     }
 
     #[Route('', name: 'index', methods: ['GET'])]
     public function index(RelanceRepository $repository, LotRepository $lots): Response
     {
+        $sites = $this->scope->sites();
+        $user = $this->getUser();
+        $estResponsable = $user instanceof User && $user->isResponsable();
+
+        // Un responsable suit ses lots même hors de ses sites : le suivi est
+        // calculé sans périmètre puis réduit à ses lots par lignesPourResponsable.
+        $lignes = $this->relances->suivi(new \DateTimeImmutable('today'), $estResponsable ? null : $sites);
+        $lotsSansSortie = array_values(array_filter(
+            $lots->findBy([], ['dateRetourPrevue' => 'ASC']),
+            fn (Lot $lot): bool => $lot->getEmpruntsEnCours() === []
+                && ($estResponsable ? $user->gereLot($lot) : $this->scope->autorise($lot->getCampagne()->getSite()))
+        ));
+
+        // Un responsable ne voit que le suivi et l'historique de ses lots.
+        if ($estResponsable) {
+            $lignes = $this->lignesPourResponsable($lignes, $user);
+            $historique = $repository->findForDestinataire($user->getEmail());
+        } else {
+            $historique = $repository->findBy([], ['sentAt' => 'DESC'], 50);
+        }
+
         return $this->render('relance/index.html.twig', [
-            'lignes' => $this->relances->suivi(new \DateTimeImmutable('today')),
-            'historique' => $repository->findBy([], ['sentAt' => 'DESC'], 50),
-            'lotsSansSortie' => array_filter(
-                $lots->findBy([], ['dateRetourPrevue' => 'ASC']),
-                static fn (Lot $lot): bool => $lot->getEmpruntsEnCours() === []
-            ),
+            'lignes' => $lignes,
+            'historique' => $historique,
+            'lotsSansSortie' => $lotsSansSortie,
         ]);
     }
 
@@ -45,6 +66,8 @@ class RelanceController extends AbstractController
     #[Route('/lots/{id}', name: 'lot', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function lot(Lot $lot, Request $request): Response
     {
+        $this->denyAccessUnlessGranted('ROLE_ADMIN');
+        $this->scope->verifier($lot->getCampagne()->getSite());
         $relance = $lot->getResponsableEmail() === null ? null : $this->relances->relancerLot($lot, new \DateTimeImmutable('today'));
         $this->confirmer($relance, $lot);
 
@@ -59,9 +82,35 @@ class RelanceController extends AbstractController
     #[Route('/emprunts/{id}', name: 'emprunt', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function emprunt(Emprunt $emprunt): Response
     {
+        $this->denyAccessUnlessGranted('ROLE_ADMIN');
+        $site = $emprunt->getBoite()?->getSite() ?? $emprunt->getCampagne()?->getSite();
+        if ($site !== null) {
+            $this->scope->verifier($site);
+        }
+
         $this->confirmer($this->relances->relancerEmprunt($emprunt, new \DateTimeImmutable('today')), $emprunt->getBoite());
 
         return $this->redirectToRoute('app_relance_index');
+    }
+
+    /**
+     * Suivi limité au responsable : ses lots, ou un emprunt hors lot dont il
+     * est le destinataire.
+     *
+     * @param list<array{lot: ?Lot, emprunts: list<Emprunt>, destinataires: list<string>}> $lignes
+     *
+     * @return list<array{lot: ?Lot, emprunts: list<Emprunt>, destinataires: list<string>}>
+     */
+    private function lignesPourResponsable(array $lignes, User $user): array
+    {
+        $email = mb_strtolower($user->getEmail());
+
+        return array_values(array_filter(
+            $lignes,
+            static fn (array $ligne): bool => $ligne['lot'] !== null
+                ? $user->gereLot($ligne['lot'])
+                : \in_array($email, array_map('mb_strtolower', $ligne['destinataires']), true)
+        ));
     }
 
     private function confirmer(?Relance $relance, object $objet): void

@@ -4,8 +4,8 @@
     <h2 style="color:#123a6e;">Sortie de boîtes d'archives — {{ campagne.nom }}</h2>
     <p>
         Bonjour {{ lot.responsableNom ?? lot.entreprise }},<br><br>
-        {{ boites|length }} boîte(s) de films radiographiques vous sont remises dans le cadre de la campagne
-        <strong>{{ campagne.nom }}</strong> (site {{ campagne.site }}).
+        <strong>{{ sorties|length }} boîte(s) de films radiographiques sur {{ total }}</strong> vous sont remises
+        dans le cadre de la campagne <strong>{{ campagne.nom }}</strong> (site {{ campagne.site }}).
         Entreprise : {{ lot.entreprise }}.
     </p>
     <table style="border-collapse: collapse; width: 100%;" border="1" cellpadding="6">
@@ -15,20 +15,27 @@
             </tr>
         </thead>
         <tbody>
-            {% for b in boites %}
+            {% for e in sorties %}
             <tr>
-                <td><strong>{{ b.numero }}</strong></td>
-                <td>Travée {{ b.traversee }} · Armoire {{ b.armoire }} · Étagère {{ b.etagere }}</td>
-                <td>{{ 'now'|date('d/m/Y') }}</td>
-                <td>{{ retourPrevue|date('d/m/Y') }}</td>
+                <td><strong>{{ e.boite.numero }}</strong></td>
+                <td>Travée {{ e.boite.traversee }} · Armoire {{ e.boite.armoire }} · Étagère {{ e.boite.etagere }}</td>
+                <td>{{ e.dateSortie|date('d/m/Y') }}</td>
+                <td>{{ e.dateRetourPrevue|date('d/m/Y') }}</td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
+    {% if restantes is not empty %}
+    <p>
+        {{ restantes|length }} boîte(s) de votre lot restent aux archives et pourront sortir ensuite :
+        {% for b in restantes %}<strong>{{ b.numero }}</strong>{{ not loop.last ? ',' }}{% endfor %}.
+    </p>
+    {% endif %}
     <p>
         <strong>Retour prévu : {{ retourPrevue|date('d/m/Y') }}</strong>
         {% if lot.dateRetourPrevue %}(date limite de votre lot : {{ lot.dateRetourPrevue|date('d/m/Y') }}){% endif %}
     </p>
+    <p>La fiche lot complète (liste des soudures et récapitulatif des boîtes) est jointe en PDF.</p>
     <p style="color:#6b7280; font-size:12px;">WikiRadio — gestion des archives radiographiques — mail automatique, merci de ne pas répondre.</p>
 </body>
 </html>

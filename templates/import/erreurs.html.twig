@@ -1,0 +1,103 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Erreurs d'import{% endblock %}
+
+{% block body %}
+<a href="{{ path('app_import_index') }}" class="back-link">← Import</a>
+<div class="page-head">
+    <div>
+        <h1>Erreurs d'import</h1>
+        <p class="page-subtitle">
+            {{ resultat.total|number_format(0, ',', ' ') }} ligne(s) rejetée(s) à corriger à la main.
+            « Corriger » enregistre la soudure en base ; « Ignorer » écarte la ligne sans l'importer.
+        </p>
+    </div>
+</div>
+
+<p class="motif-chips">
+    <a href="{{ path('app_import_erreurs', {fichier: filtres.fichier}) }}" class="chip chip-filtre {{ filtres.motif == '' ? 'chip-actif' }}" aria-current="{{ filtres.motif == '' ? 'true' : 'false' }}">Tous les motifs</a>
+    {% for motif, nombre in motifs %}
+        <a href="{{ path('app_import_erreurs', {motif: motif, fichier: filtres.fichier}) }}" class="chip chip-filtre {{ filtres.motif == motif ? 'chip-actif' }}" aria-current="{{ filtres.motif == motif ? 'true' : 'false' }}">{{ motif }} · {{ nombre|number_format(0, ',', ' ') }}</a>
+    {% endfor %}
+</p>
+
+<form method="get" class="filter-bar">
+    <div class="filter-field">
+        <label for="fichier">Fichier</label>
+        <input type="text" id="fichier" name="fichier" value="{{ filtres.fichier }}" placeholder="TR1TRAVEE1…">
+    </div>
+    <div class="filter-actions">
+        <a href="{{ path('app_import_erreurs') }}" class="btn btn-reset">Réinitialiser</a>
+        <button type="submit" class="btn btn-primary">Filtrer</button>
+    </div>
+</form>
+
+{% if resultat.items is empty %}
+    <div class="empty-state">Aucune ligne rejetée en attente de correction.</div>
+{% else %}
+<form method="post" action="{{ path('app_import_erreurs_ignorer', filtres|merge({page: resultat.page})) }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token('import') }}">
+    <input type="hidden" name="masse[motif]" value="{{ filtres.motif }}">
+    <input type="hidden" name="masse[fichier]" value="{{ filtres.fichier }}">
+
+    <div class="info-panel mass-panel">
+        <div class="section-head"><h2>Correction en masse</h2></div>
+        <p class="muted">Attribue la même valeur à un champ de plusieurs lignes, puis réessaie l'enregistrement : les lignes devenues valides sont importées, les autres restent ici avec le nouveau motif.</p>
+        <div class="form-grid">
+            <div class="form-group">
+                <label for="masse-champ">Champ à corriger</label>
+                <select id="masse-champ" name="masse[champ]">
+                    {% for champ, label in champs_masse %}
+                        <option value="{{ champ }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="masse-valeur">Valeur à appliquer</label>
+                <input type="text" id="masse-valeur" name="masse[valeur]" required placeholder="ex. 2 pour la tranche">
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="radio-option"><input type="radio" name="masse[portee]" value="filtre" checked> Les {{ resultat.total|number_format(0, ',', ' ') }} ligne(s) filtrées</label>
+            <label class="radio-option"><input type="radio" name="masse[portee]" value="selection"> Uniquement les lignes cochées</label>
+        </div>
+        <div class="panel-footer">
+            <button type="submit" formaction="{{ path('app_import_erreurs_correction') }}" class="btn btn-primary">Appliquer la correction</button>
+        </div>
+    </div>
+
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th class="checkbox-col"><input type="checkbox" aria-label="Tout sélectionner" onclick="document.querySelectorAll('.erreur-check').forEach(c => c.checked = this.checked)"></th>
+                    <th>Fichier</th><th>Ligne</th><th>Motif</th><th>Soudure</th><th>Boîte</th><th>Enregistrée le</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for e in resultat.items %}
+                <tr>
+                    <td class="checkbox-col" data-label="Sélection"><input type="checkbox" class="erreur-check" name="ids[]" value="{{ e.id }}" aria-label="Sélectionner la ligne {{ e.ligneSource }}"></td>
+                    <td data-label="Fichier"><code>{{ e.fichier ?? '—' }}</code></td>
+                    <td data-label="Ligne">{{ e.ligneSource ?? '—' }}</td>
+                    <td data-label="Motif"><span class="chip">{{ e.errorType }}</span></td>
+                    <td data-label="Soudure">{{ e.donnees.repere|default(e.repere) }}</td>
+                    <td data-label="Boîte">{{ e.donnees.boite|default(e.boite) }}</td>
+                    <td data-label="Enregistrée le">{{ e.createdAt|date('d/m/Y H:i') }}</td>
+                    <td data-label="Actions">
+                        <a href="{{ path('app_import_erreur_show', {id: e.id}) }}" class="btn btn-reset btn-small">Corriger</a>
+                        <button type="submit" class="btn btn-reset btn-small" formnovalidate formaction="{{ path('app_import_erreur_ignorer', {id: e.id}) }}">Ignorer</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="panel-footer">
+        <button type="submit" class="btn btn-reset" formnovalidate>Ignorer la sélection</button>
+    </div>
+</form>
+
+{{ include('_pagination.html.twig', {route: 'app_import_erreurs', result: resultat, criteria: filtres}) }}
+{% endif %}
+{% endblock %}

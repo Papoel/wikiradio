@@ -15,6 +15,7 @@
         </div>
         <p class="page-subtitle">
             {{ lot.responsableNom ?: 'Responsable non renseigné' }}{% if lot.responsableEmail %} · {{ lot.responsableEmail }}{% endif %}
+            {% if lot.responsable %}<span class="badge-statut statut-disponible">Compte lié : {{ lot.responsable.displayName }}</span>{% endif %}
         </p>
     </div>
     <dl class="hero-facts">
@@ -26,13 +27,17 @@
 </header>
 
 <div class="actions-bar">
-    <a href="{{ path('app_campagne_search_soudure', {id: campagne.id, lot: lot.id}) }}" class="btn btn-primary">Ajouter des soudures</a>
+    {% if is_granted('ROLE_RESPONSABLE') %}
+        <a href="{{ path('app_radiogramme_index') }}" class="btn btn-primary">Rechercher des radiogrammes</a>
+    {% elseif is_granted('ROLE_ADMIN') %}
+        <a href="{{ path('app_campagne_search_soudure', {id: campagne.id, lot: lot.id}) }}" class="btn btn-primary">Ajouter des soudures</a>
+        <a href="{{ path('app_lot_edit', {id: lot.id}) }}" class="btn btn-reset">Modifier</a>
+        <form method="post" action="{{ path('app_lot_delete', {id: lot.id}) }}" class="inline-form push" onsubmit="return confirm('Supprimer le lot {{ lot.entreprise|e('js') }} ? Ses soudures seront à répartir.');">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('lot_delete') }}">
+            <button type="submit" class="btn btn-danger">Supprimer</button>
+        </form>
+    {% endif %}
     <a href="{{ path('app_lot_pdf', {id: lot.id}) }}" class="btn btn-reset" target="_blank">Exporter le PDF</a>
-    <a href="{{ path('app_lot_edit', {id: lot.id}) }}" class="btn btn-reset">Modifier</a>
-    <form method="post" action="{{ path('app_lot_delete', {id: lot.id}) }}" class="inline-form push" onsubmit="return confirm('Supprimer le lot {{ lot.entreprise|e('js') }} ? Ses soudures seront à répartir.');">
-        <input type="hidden" name="_csrf_token" value="{{ csrf_token('lot_delete') }}">
-        <button type="submit" class="btn btn-danger">Supprimer</button>
-    </form>
 </div>
 
 {% if lot.isEchu %}
@@ -55,7 +60,7 @@
                 {% endif %}
             </p>
         </div>
-        {% if sorties|length > 0 %}
+        {% if sorties|length > 0 and is_granted('ROLE_ADMIN') %}
             {% if lot.responsableEmail %}
             <form method="post" action="{{ path('app_relance_lot', {id: lot.id}) }}" onsubmit="return confirm('Envoyer maintenant la relance à {{ lot.responsableEmail|e('js') }} ?');">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('relance') }}">
@@ -91,7 +96,8 @@
     {% if boites is empty %}
         <div class="empty-state">Aucune boîte : ajoutez des soudures à ce lot.</div>
     {% else %}
-    <form method="post" action="{{ path('app_lot_sortir_boites', {id: lot.id}) }}">
+    {% if peut_gerer %}
+    <form method="post" action="{{ path(is_granted('ROLE_ADMIN') ? 'app_lot_sortir_boites' : 'app_lot_retourner_boites', {id: lot.id}) }}">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token('lot_boites') }}">
         <div class="table-wrapper">
             <table class="data-table">
@@ -122,10 +128,10 @@
                         <td data-label="Suivi">
                             {% if e %}
                                 {% if e.lot and e.lot.id != lot.id %}<strong>Détenue par {{ e.lot.entreprise }}</strong>,{% endif %}
-                                {{ e.emprunteur }}, retour {{ e.dateRetourPrevue|date('d/m/Y') }}
+                                Sortie le {{ e.dateSortie|date('d/m/Y') }} par {{ e.createdBy ? e.createdBy.displayName : e.emprunteur }}
                                 {% if e.isEnRetard %}<span class="badge-statut statut-retard">En retard</span>{% endif %}
                             {% elseif rendue %}
-                                Rendue aux archives le {{ rendue|date('d/m/Y à H:i') }}
+                                Rendue aux archives le {{ rendue|date('d/m/Y') }}
                             {% else %}Aux archives, pas encore sortie{% endif %}
                         </td>
                         <td class="row-actions"><a href="{{ path('app_boite_show', {id: b.id}) }}" class="btn-small">Fiche</a></td>
@@ -135,6 +141,7 @@
             </table>
         </div>
         <div class="info-panel section">
+            {% if is_granted('ROLE_ADMIN') %}
             <div class="form-grid">
                 <div class="form-group">
                     <label for="date_retour_prevue">Retour prévu</label>
@@ -149,13 +156,18 @@
                     <input type="text" id="commentaire" name="commentaire" maxlength="255" {{ lot.isEchu ? 'disabled' }}>
                 </div>
             </div>
+            {% endif %}
             <div class="panel-footer">
                 <span class="muted" data-selection="boites[]" style="margin-right:auto">0 ligne(s) cochée(s)</span>
+                <input type="date" name="date" value="{{ 'now'|date('Y-m-d') }}" formnovalidate aria-label="Date de sortie ou de restitution" title="Date de sortie ou de restitution des boîtes">
                 <button type="submit" class="btn btn-reset" formaction="{{ path('app_lot_retourner_boites', {id: lot.id}) }}" formnovalidate>Marquer les boîtes cochées retournées</button>
-                <button type="submit" class="btn btn-primary" {{ lot.isEchu ? 'disabled' }}>Sortir les boîtes cochées</button>
+                <button type="submit" class="btn btn-primary" formaction="{{ path('app_lot_sortir_boites', {id: lot.id}) }}" {{ lot.isEchu ? 'disabled' }}>Sortir les boîtes cochées</button>
             </div>
         </div>
     </form>
+    {% else %}
+        <p class="muted">La gestion des boîtes est réservée aux admins de site et au responsable du lot.</p>
+    {% endif %}
     {% endif %}
 </section>
 
@@ -179,7 +191,15 @@
                         {{ include('_cellule_boite.html.twig') }}
                         {% if r.boite and partagees[r.boite] is defined %}<span class="partage">Commune avec {{ partagees[r.boite]|filter(nom => nom != lot.entreprise)|join(', ') }}</span>{% endif %}
                     </td>
-                    <td class="row-actions"><a href="{{ path('app_radiogramme_show', {id: r.id}) }}" class="btn-small">Voir</a></td>
+                    <td class="row-actions">
+                        <a href="{{ path('app_radiogramme_show', {id: r.id}) }}" class="btn-small">Voir</a>
+                        {% if peut_gerer %}
+                        <form method="post" action="{{ path('app_lot_retirer_soudure', {id: lot.id, soudureId: s.id}) }}">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token('lot_retirer_soudure') }}">
+                            <button type="submit" class="btn-link">Retirer</button>
+                        </form>
+                        {% endif %}
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>

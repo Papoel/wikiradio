@@ -73,10 +73,10 @@ class RelanceService
      *
      * @return list<array{lot: ?Lot, emprunts: non-empty-list<Emprunt>, echeance: \DateTimeImmutable, ecart: int, derniere: ?Relance, prochaine: \DateTimeImmutable, destinataires: list<string>}>
      */
-    public function suivi(\DateTimeImmutable $jour): array
+    public function suivi(\DateTimeImmutable $jour, ?array $sites = null): array
     {
         $lignes = [];
-        foreach ($this->groupes() as $emprunts) {
+        foreach ($this->groupes($sites) as $emprunts) {
             $lot = $emprunts[0]->getLot();
             $echeance = $this->echeance($emprunts);
             $lignes[] = [
@@ -147,12 +147,14 @@ class RelanceService
     }
 
     /**
+     * @param list<string>|null $sites sites autorisés, null = tous
+     *
      * @return list<non-empty-list<Emprunt>>
      */
-    private function groupes(): array
+    private function groupes(?array $sites = null): array
     {
         $groupes = [];
-        foreach ($this->emprunts->findEnCours() as $emprunt) {
+        foreach ($this->emprunts->findEnCours($sites) as $emprunt) {
             $lot = $emprunt->getLot();
             $groupes[$lot === null ? 'e' . $emprunt->getId() : 'l' . $lot->getId()][] = $emprunt;
         }
@@ -235,7 +237,13 @@ class RelanceService
             $ecart === 0 => 'Retour attendu aujourd\'hui',
             default => "Retour en retard de {$ecart} jour(s)",
         };
-        $sujet = sprintf('[WikiRadio] %s : %s', $titre, $lot === null ? $emprunts[0]->getEmprunteur() : "{$lot->getEntreprise()}, campagne « {$campagne?->getNom()} »");
+        $sujet = sprintf(
+            '[WikiRadio] %s : %s',
+            $titre,
+            $lot === null || $campagne === null
+                ? $emprunts[0]->getEmprunteur()
+                : "{$lot->getEntreprise()}, campagne « {$campagne->getSite()}-{$campagne->getNom()} »"
+        );
         $destinataires = $this->destinataires($emprunts);
 
         $this->mailer->send((new TemplatedEmail())

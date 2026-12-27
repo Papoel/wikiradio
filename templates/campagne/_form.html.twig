@@ -2,16 +2,31 @@
 <div class="form-grid">
     <div class="form-group">
         <label for="nom">Nom de la campagne *</label>
-        <input type="text" id="nom" name="nom" required maxlength="180" placeholder="Ex : VD1 PENLY 2027" value="{{ campagne.nom }}">
+        <input type="text" id="nom" name="nom" required maxlength="180" placeholder="Ex : PEN-1P2626" value="{{ campagne.nom }}">
+        <small class="muted">Ne pas oublier le préfixe du site (ex: PEN-)</small>
     </div>
     <div class="form-group">
         <label for="site">Site *</label>
-        <select id="site" name="site" required>
-            <option value="">Choisir…</option>
-            {% for site in sites %}
-                <option value="{{ site }}" {{ campagne.site == site ? 'selected' }}>{{ site }}</option>
-            {% endfor %}
-        </select>
+        {% if siteVerrouille %}
+            {# Admin de site mono-site : pas de choix, le site est le sien. #}
+            <input type="text" id="site" value="{{ siteVerrouille }}" disabled>
+            <input type="hidden" name="site" value="{{ siteVerrouille }}">
+            <small class="muted">Site attribué à votre compte.</small>
+        {% elseif is_granted('ROLE_SUPER_ADMIN') %}
+            {# Le super admin peut créer sur n'importe quel site, même sans radiogramme. #}
+            <input type="text" id="site" name="site" required list="sites-connus" maxlength="50"
+                   placeholder="Ex : PEN" value="{{ campagne.site }}">
+            <datalist id="sites-connus">
+                {% for site in sites %}<option value="{{ site }}">{% endfor %}
+            </datalist>
+        {% else %}
+            <select id="site" name="site" required>
+                <option value="">Choisir…</option>
+                {% for site in sites %}
+                    <option value="{{ site }}" {{ campagne.site == site ? 'selected' }}>{{ site }}</option>
+                {% endfor %}
+            </select>
+        {% endif %}
     </div>
     <div class="form-group">
         <label for="date_debut">Date de début</label>

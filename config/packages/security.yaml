@@ -11,6 +11,10 @@ security:
                 class: App\Entity\User
                 property: email
 
+    # Un super administrateur a tous les droits d'un admin de site.
+    role_hierarchy:
+        ROLE_SUPER_ADMIN: [ROLE_ADMIN]
+
     firewalls:
         dev:
             # Ensure dev tools and static assets are always allowed

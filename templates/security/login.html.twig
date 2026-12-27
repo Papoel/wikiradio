@@ -19,7 +19,10 @@
 
         <div class="form-group">
             <label for="password">Mot de passe</label>
-            <input type="password" id="password" name="_password" required autocomplete="current-password">
+            <div class="pwd-field">
+                <input type="password" id="password" name="_password" required autocomplete="current-password">
+                {{ include('_oeil_mdp.html.twig') }}
+            </div>
         </div>
 
         <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">

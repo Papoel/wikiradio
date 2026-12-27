@@ -3,6 +3,8 @@ twig:
     file_name_pattern: '*.twig'
     globals:
         basket: '@App\Services\BasketService'
+        erreurs_import: '@App\Repository\RadiogrammeErrorRepository'
+        observations_repo: '@App\Repository\ObservationRepository'
 
 when@test:
     twig:

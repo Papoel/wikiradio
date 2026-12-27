@@ -11,7 +11,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route('/mouvements', name: 'app_mouvement_')]
-#[IsGranted('ROLE_ADMIN')]
+#[IsGranted('ROLE_SUPER_ADMIN')]
 class MouvementController extends AbstractController
 {
     #[Route('', name: 'index', methods: ['GET'])]

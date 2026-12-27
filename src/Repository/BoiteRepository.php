@@ -22,11 +22,20 @@ class BoiteRepository extends ServiceEntityRepository
     }
 
     /**
+     * @param list<string>|null $sites sites autorisés, null = tous
+     *
      * @return array{items: list<Boite>, total: int, page: int, pages: int}
      */
-    public function search(array $criteria, int $page = 1): array
+    public function search(array $criteria, int $page = 1, ?array $sites = null): array
     {
         $qb = $this->createQueryBuilder('b')->orderBy('b.numero', 'ASC');
+        if ($sites !== null) {
+            if ($sites === []) {
+                $qb->andWhere('1 = 0');
+            } else {
+                $qb->andWhere('b.site IN (:sitesScope)')->setParameter('sitesScope', $sites);
+            }
+        }
 
         if (!empty($criteria['numero'])) {
             $qb->andWhere('b.numero LIKE :numero')
@@ -52,26 +61,47 @@ class BoiteRepository extends ServiceEntityRepository
     }
 
     /**
+     * @param list<string>|null $sites sites autorisés, null = tous
+     *
      * @return string[]
      */
-    public function findDistinctSites(): array
+    public function findDistinctSites(?array $sites = null): array
     {
+        if ($sites === []) {
+            return [];
+        }
+        $sql = 'SELECT DISTINCT site FROM boites';
+        if ($sites !== null) {
+            $placeholders = implode(',', array_fill(0, count($sites), '?'));
+            $sql .= " WHERE site IN ($placeholders)";
+        }
+        $sql .= ' ORDER BY site';
+
         return array_map(
             'strval',
             $this->getEntityManager()->getConnection()
-                ->executeQuery('SELECT DISTINCT site FROM boites ORDER BY site')
+                ->executeQuery($sql, $sites ?? [])
                 ->fetchFirstColumn()
         );
     }
 
-    public function countByStatut(string $statut): int
+    /**
+     * @param list<string>|null $sites sites autorisés, null = tous
+     */
+    public function countByStatut(string $statut, ?array $sites = null): int
     {
-        return (int) $this->createQueryBuilder('b')
+        $qb = $this->createQueryBuilder('b')
             ->select('COUNT(b.id)')
             ->where('b.statut = :statut')
-            ->setParameter('statut', $statut)
-            ->getQuery()
-            ->getSingleScalarResult();
+            ->setParameter('statut', $statut);
+        if ($sites !== null) {
+            if ($sites === []) {
+                return 0;
+            }
+            $qb->andWhere('b.site IN (:sitesScope)')->setParameter('sitesScope', $sites);
+        }
+
+        return (int) $qb->getQuery()->getSingleScalarResult();
     }
 
     /**

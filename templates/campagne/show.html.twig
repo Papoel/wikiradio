@@ -4,6 +4,7 @@
 
 {% block body %}
 {% set partagees = campagne.boitesPartagees %}
+{% set gestion = is_granted('ROLE_ADMIN') %}
 <a href="{{ path('app_campagne_index') }}" class="back-link">← Retour aux campagnes</a>
 
 <header class="hero">
@@ -25,6 +26,7 @@
     </dl>
 </header>
 
+{% if gestion %}
 <div class="actions-bar">
     <a href="{{ path('app_lot_new', {id: campagne.id}) }}" class="btn btn-primary">Nouveau lot</a>
     <a href="{{ path('app_campagne_search_soudure', {id: campagne.id}) }}" class="btn btn-reset">Ajouter des soudures</a>
@@ -42,8 +44,9 @@
         <button type="submit" class="btn btn-danger">Supprimer</button>
     </form>
 </div>
+{% endif %}
 
-{% if basketCount > 0 %}
+{% if gestion and basketCount > 0 %}
 <div class="alert alert-info">
     <form method="post" action="{{ path('app_campagne_add_basket', {id: campagne.id}) }}" class="inline-form">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token('campagne_add_basket') }}">
@@ -56,7 +59,7 @@
     </form>
 </div>
 {% endif %}
-{% if campagne.souduresSansLotCount > 0 %}
+{% if gestion and campagne.souduresSansLotCount > 0 %}
 <div class="alert alert-warning">{{ campagne.souduresSansLotCount }} soudure(s) à répartir : cochez-les dans le tableau puis affectez-les à un lot.</div>
 {% endif %}
 {% if partagees is not empty %}
@@ -98,7 +101,7 @@
             <div class="card-footer">
                 <a href="{{ path('app_lot_show', {id: l.id}) }}" class="btn btn-primary">Ouvrir</a>
                 <a href="{{ path('app_lot_pdf', {id: l.id}) }}" class="btn btn-reset" target="_blank">PDF</a>
-                {% if l.empruntsEnCours|length > 0 and l.responsableEmail %}
+                {% if is_granted('ROLE_ADMIN') and l.empruntsEnCours|length > 0 and l.responsableEmail %}
                 <form method="post" action="{{ path('app_relance_lot', {id: l.id}) }}" onsubmit="return confirm('Envoyer maintenant la relance à {{ l.responsableEmail|e('js') }} ?');">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('relance') }}">
                     <input type="hidden" name="retour" value="campagne">
@@ -125,14 +128,14 @@
             <a href="{{ path('app_radiogramme_index') }}" class="btn btn-primary">Rechercher des radiogrammes</a>
         </div>
     {% else %}
-    <form method="post" action="{{ path('app_campagne_affecter', {id: campagne.id}) }}" id="affecter">
-        <input type="hidden" name="_csrf_token" value="{{ csrf_token('campagne_affecter') }}">
+    <form method="post" action="{{ path('app_campagne_affecter', {id: campagne.id}) }}" id="soudures">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('campagne_soudures') }}">
     </form>
     <div class="table-wrapper">
         <table class="data-table">
             <thead>
                 <tr>
-                    <th class="checkbox-col"><input type="checkbox" aria-label="Tout sélectionner" onclick="document.querySelectorAll('.soudure-check').forEach(c => c.checked = this.checked)"></th>
+                    {% if gestion %}<th class="checkbox-col"><input type="checkbox" aria-label="Tout sélectionner" onclick="document.querySelectorAll('.soudure-check').forEach(c => c.checked = this.checked)"></th>{% endif %}
                     <th>#</th><th>Tranche</th><th>Système</th><th>Iso</th><th>Repère</th><th>Visite</th>
                     <th>Boîte et emplacement</th><th>Lot</th><th>Statut</th><th></th>
                 </tr>
@@ -142,7 +145,7 @@
                 {% set r = s.radiogramme %}
                 {% set sortie = r.boite and boitesSorties[r.boite] is defined %}
                 <tr {{ sortie ? 'class="row-sortie"' }}>
-                    <td class="checkbox-col" data-label="Sélection"><input type="checkbox" class="soudure-check" name="soudures[]" value="{{ s.id }}" form="affecter" aria-label="Sélectionner la soudure {{ r.repere }}"></td>
+                    {% if gestion %}<td class="checkbox-col" data-label="Sélection"><input type="checkbox" class="soudure-check" name="soudures[]" value="{{ s.id }}" form="soudures" aria-label="Sélectionner la soudure {{ r.repere }}"></td>{% endif %}
                     <td class="muted" data-label="#">{{ s.position }}</td>
                     <td data-label="Tranche">{{ r.tranche }}{{ r.ligne }}{{ r.bigramme }}</td>
                     <td data-label="Système">{{ r.systeme }}</td>
@@ -162,24 +165,33 @@
                     <td data-label="Statut"><span class="badge-statut statut-{{ s.statut }}">{{ s.statutLabel }}</span></td>
                     <td class="row-actions">
                         <a href="{{ path('app_radiogramme_show', {id: r.id}) }}" class="btn-small">Voir</a>
+                        {% if gestion %}
                         <form method="post" action="{{ path('app_campagne_remove_soudure', {id: campagne.id, soudureId: s.id}) }}">
                             <input type="hidden" name="_csrf_token" value="{{ csrf_token('campagne_remove_soudure') }}">
                             <button type="submit" class="btn-link">Retirer</button>
                         </form>
+                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
-    {% if campagne.lots is not empty %}
+    {% if gestion %}
     <div class="selection-bar">
         <span class="selection-count" data-selection="soudures[]">0 ligne(s) cochée(s)</span>
-        <select name="lot_id" form="affecter" aria-label="Lot à affecter">
+        {% if campagne.lots is not empty %}
+        <select name="lot_id" form="soudures" aria-label="Lot à affecter">
             <option value="">À répartir (sans lot)</option>
             {% for l in campagne.lots %}<option value="{{ l.id }}">Lot {{ l.entreprise }}</option>{% endfor %}
         </select>
-        <button type="submit" form="affecter" class="btn btn-primary">Affecter les soudures cochées</button>
+        <button type="submit" form="soudures" class="btn btn-reset">Affecter au lot</button>
+        {% endif %}
+        {% if is_granted('ROLE_ADMIN') %}
+        <input type="date" name="date" form="soudures" value="{{ 'now'|date('Y-m-d') }}" aria-label="Date de sortie ou de restitution" title="Date de sortie ou de restitution des boîtes">
+        <button type="submit" form="soudures" formaction="{{ path('app_campagne_soudures_sortir', {id: campagne.id}) }}" class="btn btn-primary" formnovalidate>Déclarer les sorties</button>
+        <button type="submit" form="soudures" formaction="{{ path('app_campagne_soudures_restituer', {id: campagne.id}) }}" class="btn btn-reset" formnovalidate>Marquer restituées</button>
+        {% endif %}
     </div>
     {% endif %}
     {% endif %}

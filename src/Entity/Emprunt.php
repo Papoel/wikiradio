@@ -128,6 +128,13 @@ class Emprunt
         return $this->dateSortie;
     }
 
+    public function setDateSortie(\DateTimeImmutable $dateSortie): static
+    {
+        $this->dateSortie = $dateSortie;
+
+        return $this;
+    }
+
     public function getDateRetourPrevue(): \DateTimeImmutable
     {
         return $this->dateRetourPrevue;

@@ -8,35 +8,38 @@ use App\Entity\Boite;
 use App\Entity\Campagne;
 use App\Entity\Emprunt;
 use App\Entity\Lot;
+use App\Entity\User;
 use App\Repository\BoiteRepository;
+use App\Repository\UserRepository;
 use App\Services\AuditLogger;
 use App\Services\RelanceService;
+use App\Services\SiteScope;
+use App\Services\SortieMailer;
 use Doctrine\ORM\EntityManagerInterface;
-use Dompdf\Dompdf;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Mailer\MailerInterface;
-use Symfony\Component\Mime\Email;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsCsrfTokenValid;
 
 #[Route(name: 'app_lot_')]
 class LotController extends AbstractController
 {
-    private const MAIL_FROM = 'wikiradio@wikiradio.fr';
-
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly BoiteRepository $boiteRepository,
         private readonly AuditLogger $audit,
-        private readonly MailerInterface $mailer,
+        private readonly SortieMailer $sortieMailer,
+        private readonly SiteScope $scope,
     ) {
     }
 
     #[Route('/campagnes/{id}/lots/nouveau', name: 'new', requirements: ['id' => '\d+'], methods: ['GET', 'POST'])]
     public function new(Campagne $campagne, Request $request): Response
     {
+        $this->denyAccessUnlessGranted('ROLE_ADMIN');
+        $this->scope->verifier($campagne->getSite());
+
         $lot = (new Lot())->setCampagne($campagne)->setDateRetourPrevue($campagne->getDateFin());
 
         return $this->form($lot, $request);
@@ -45,13 +48,19 @@ class LotController extends AbstractController
     #[Route('/lots/{id}/modifier', name: 'edit', requirements: ['id' => '\d+'], methods: ['GET', 'POST'])]
     public function edit(Lot $lot, Request $request): Response
     {
+        $this->denyAccessUnlessGranted('ROLE_ADMIN');
+        $this->scope->verifier($lot->getCampagne()->getSite());
+
         return $this->form($lot, $request);
     }
 
     #[Route('/lots/{id}', name: 'show', requirements: ['id' => '\d+'], methods: ['GET'])]
     public function show(Lot $lot, RelanceService $relances): Response
     {
+        $this->verifierAcces($lot);
+
         return $this->render('lot/show.html.twig', [
+            'peut_gerer' => $this->peutGerer($lot),
             'lot' => $lot,
             'campagne' => $lot->getCampagne(),
             'boites' => $this->boiteRepository->findForLot($lot),
@@ -64,6 +73,9 @@ class LotController extends AbstractController
     #[Route('/lots/{id}/supprimer', name: 'delete', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function delete(Lot $lot): Response
     {
+        $this->denyAccessUnlessGranted('ROLE_ADMIN');
+        $this->scope->verifier($lot->getCampagne()->getSite());
+
         if ($lot->getEmpruntsEnCours() !== []) {
             $this->addFlash('error', 'Ce lot a des boîtes sorties : enregistrez leur retour avant de le supprimer.');
 
@@ -86,6 +98,13 @@ class LotController extends AbstractController
     #[Route('/lots/{id}/sortir-boites', name: 'sortir_boites', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function sortirBoites(Lot $lot, Request $request): Response
     {
+        // Le responsable du lot peut déclarer la sortie de ses boîtes
+        // (retrait direct aux archives sur certains sites).
+        if (!$this->peutGerer($lot)) {
+            throw $this->createAccessDeniedException();
+        }
+        $this->verifierAcces($lot);
+
         $limite = $lot->getDateRetourPrevue();
         if ($lot->isEchu()) {
             $this->addFlash('error', sprintf(
@@ -96,6 +115,8 @@ class LotController extends AbstractController
             return $this->back($lot);
         }
 
+        $saisieDate = trim($request->request->getString('date'));
+        $dateSortie = $saisieDate !== '' ? new \DateTimeImmutable($saisieDate) : new \DateTimeImmutable('today');
         $saisie = trim($request->request->getString('date_retour_prevue'));
         $retour = $saisie !== '' ? new \DateTimeImmutable($saisie) : $limite;
         $boites = $this->selectedBoites($lot, $request);
@@ -131,6 +152,7 @@ class LotController extends AbstractController
                 ->setEmprunteur($emprunteur)
                 ->setEntreprise($lot->getEntreprise())
                 ->setEmprunteurEmail($lot->getResponsableEmail())
+                ->setDateSortie($dateSortie)
                 ->setDateRetourPrevue($retour)
                 ->setCommentaire(trim($request->request->getString('commentaire')) ?: null)
                 ->setCreatedBy($this->getUser());
@@ -143,15 +165,12 @@ class LotController extends AbstractController
                 $boite,
                 ['campagne' => $campagne->getNom(), 'lot' => $lot->getEntreprise(), 'retour_prevu' => $retour->format('Y-m-d')]
             );
-            $sorties[] = $boite;
+            $sorties[] = $emprunt;
         }
         $this->entityManager->flush();
 
-        if ($sorties !== [] && $lot->getResponsableEmail() !== null) {
-            $this->mail($lot, sprintf('Sortie de %d boîte(s)', \count($sorties)), 'emails/sortie_boites.html.twig', [
-                'boites' => $sorties,
-                'retourPrevue' => $retour,
-            ]);
+        if ($sorties !== []) {
+            $this->sortieMailer->envoyer($lot, $sorties, $retour);
         }
 
         $ignorees = \count($boites) - \count($sorties);
@@ -165,6 +184,15 @@ class LotController extends AbstractController
     #[Route('/lots/{id}/retourner-boites', name: 'retourner_boites', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function retournerBoites(Lot $lot, Request $request): Response
     {
+        // Le responsable du lot gère les sorties et retours de ses boîtes.
+        if (!$this->peutGerer($lot)) {
+            throw $this->createAccessDeniedException();
+        }
+        $this->verifierAcces($lot);
+
+        $saisie = trim($request->request->getString('date'));
+        $dateRetour = $saisie !== '' ? new \DateTimeImmutable($saisie) : new \DateTimeImmutable();
+
         $boites = $this->selectedBoites($lot, $request);
         if ($boites === []) {
             $this->addFlash('info', 'Cochez au moins une boîte.');
@@ -186,7 +214,7 @@ class LotController extends AbstractController
                 ++$autresLots;
                 continue;
             }
-            $emprunt->setDateRetourEffective(new \DateTimeImmutable());
+            $emprunt->setDateRetourEffective($dateRetour);
             $boite->setStatut(Boite::STATUT_DISPONIBLE);
             $this->audit->log(
                 'emprunt_retour',
@@ -208,20 +236,42 @@ class LotController extends AbstractController
         return $this->back($lot);
     }
 
+    /**
+     * Retire une soudure du lot : elle repasse « à répartir » dans la
+     * campagne. Réservé aux admins et au responsable du lot.
+     */
+    #[IsCsrfTokenValid('lot_retirer_soudure', tokenKey: '_csrf_token')]
+    #[Route('/lots/{id}/soudures/{soudureId}/retirer', name: 'retirer_soudure', requirements: ['id' => '\d+', 'soudureId' => '\d+'], methods: ['POST'])]
+    public function retirerSoudure(Lot $lot, int $soudureId): Response
+    {
+        if (!$this->peutGerer($lot)) {
+            throw $this->createAccessDeniedException('Ce lot ne relève pas de votre responsabilité.');
+        }
+        $this->verifierAcces($lot);
+
+        foreach ($lot->getSoudures() as $soudure) {
+            if ($soudure->getId() === $soudureId) {
+                $soudure->setLot(null);
+                $this->audit->log(
+                    'lot_soudure_retiree',
+                    "Soudure retirée du lot {$lot->getEntreprise()} (« {$lot->getCampagne()->getNom()} »)",
+                    $lot
+                );
+                $this->entityManager->flush();
+                $this->addFlash('success', 'Soudure retirée du lot : elle repasse à répartir dans la campagne.');
+                break;
+            }
+        }
+
+        return $this->back($lot);
+    }
+
     #[Route('/lots/{id}/pdf', name: 'pdf', requirements: ['id' => '\d+'], methods: ['GET'])]
     public function pdf(Lot $lot): Response
     {
-        $dompdf = new Dompdf();
-        $dompdf->getOptions()->setIsPhpEnabled(true);
-        $dompdf->setPaper('A4', 'landscape');
-        $dompdf->loadHtml($this->renderView('lot/pdf.html.twig', [
-            'lot' => $lot,
-            'campagne' => $lot->getCampagne(),
-            'boites' => $this->boiteRepository->findForSoudures($lot->getCampagne()->getSite(), $lot->getSoudures()),
-        ]), 'UTF-8');
-        $dompdf->render();
+        $this->verifierAcces($lot);
 
-        return new Response($dompdf->output(), Response::HTTP_OK, [
+        return new Response($this->sortieMailer->genererPdf($lot), Response::HTTP_OK, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => sprintf('inline; filename="lot-%d-%s.pdf"', $lot->getId(), date('Ymd')),
         ]);
@@ -238,10 +288,29 @@ class LotController extends AbstractController
             }
 
             $date = trim($request->request->getString('date_retour_prevue'));
+            // Un compte choisi dans la liste fait foi pour le nom et
+            // l'e-mail ; sinon on retombe sur la saisie manuelle puis
+            // sur la résolution de l'e-mail vers un compte existant.
+            $users = $this->entityManager->getRepository(User::class);
+            $responsable = $this->compteChoisi($users, $request->request->getString('responsable_compte'));
+            if ($responsable !== null) {
+                $lot->setResponsable($responsable)
+                    ->setResponsableNom($responsable->getDisplayName())
+                    ->setResponsableEmail($responsable->getEmail());
+            } else {
+                $email = trim($request->request->getString('responsable_email')) ?: null;
+                $responsable = $email !== null ? $users->findOneBy(['email' => mb_strtolower($email)]) : null;
+                $lot->setResponsableNom(trim($request->request->getString('responsable_nom')) ?: null)
+                    ->setResponsableEmail($email)
+                    ->setResponsable($responsable);
+            }
             $lot->setEntreprise(trim($request->request->getString('entreprise')))
-                ->setResponsableNom(trim($request->request->getString('responsable_nom')) ?: null)
-                ->setResponsableEmail(trim($request->request->getString('responsable_email')) ?: null)
                 ->setDateRetourPrevue($date !== '' ? new \DateTimeImmutable($date) : null);
+            // Le responsable hérite du site de la campagne dans son périmètre
+            // de lecture : il consulte les radiogrammes du site de son lot.
+            if ($responsable !== null && $responsable->isResponsable()) {
+                $responsable->addSite($campagne->getSite());
+            }
 
             $erreur = $this->validate($lot);
             if ($erreur === null) {
@@ -263,7 +332,32 @@ class LotController extends AbstractController
             $this->addFlash('error', $erreur);
         }
 
-        return $this->render('lot/form.html.twig', ['lot' => $lot, 'campagne' => $campagne]);
+        $lots = $this->entityManager->getRepository(Lot::class);
+        $comptes = $this->entityManager->getRepository(User::class)->findResponsables();
+
+        return $this->render('lot/form.html.twig', [
+            'lot' => $lot,
+            'campagne' => $campagne,
+            'entreprises' => $lots->entreprises(),
+            'responsablesJson' => json_encode([
+                'parEntreprise' => $lots->responsablesParEntreprise(),
+                'comptes' => array_map(static fn (User $u) => [
+                    'id' => $u->getId(), 'nom' => $u->getDisplayName(), 'email' => $u->getEmail(),
+                ], $comptes),
+            ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP),
+        ]);
+    }
+
+    /**
+     * Compte responsable choisi dans la liste déroulante du formulaire.
+     * Un identifiant qui ne désigne pas un compte ROLE_RESPONSABLE est
+     * ignoré : la saisie manuelle reprend la main.
+     */
+    private function compteChoisi(UserRepository $users, string $id): ?User
+    {
+        $compte = $id !== '' ? $users->find((int) $id) : null;
+
+        return $compte !== null && $compte->isResponsable() ? $compte : null;
     }
 
     private function validate(Lot $lot): ?string
@@ -313,15 +407,30 @@ class LotController extends AbstractController
     }
 
     /**
-     * @param array<string, mixed> $context
+     * Gestion des soudures du lot : admins, ou responsable dont l'e-mail
+     * est celui du lot.
      */
-    private function mail(Lot $lot, string $sujet, string $template, array $context): void
+    private function peutGerer(Lot $lot): bool
     {
-        $this->mailer->send((new Email())
-            ->from(self::MAIL_FROM)
-            ->to($lot->getResponsableEmail())
-            ->subject(sprintf('[WikiRadio] %s : %s, campagne « %s »', $sujet, $lot->getEntreprise(), $lot->getCampagne()->getNom()))
-            ->html($this->renderView($template, $context + ['lot' => $lot, 'campagne' => $lot->getCampagne()])));
+        if ($this->isGranted('ROLE_ADMIN')) {
+            return true;
+        }
+        $user = $this->getUser();
+
+        return $user instanceof User && $user->gereLot($lot);
+    }
+
+    /**
+     * Accès au lot : périmètre de sites, ou responsable du lot même hors
+     * de ses sites (le compte du responsable est lié au lot).
+     */
+    private function verifierAcces(Lot $lot): void
+    {
+        $user = $this->getUser();
+        if (!$this->scope->autorise($lot->getCampagne()->getSite())
+            && !($user instanceof User && $user->gereLot($lot))) {
+            $this->scope->verifier($lot->getCampagne()->getSite());
+        }
     }
 
     private function back(Lot $lot): Response

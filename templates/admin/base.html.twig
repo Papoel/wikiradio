@@ -1,0 +1,109 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Base de données{% endblock %}
+
+{% block body %}
+<div class="page-head">
+    <div>
+        <h1>Base de données</h1>
+        <p class="page-subtitle">Purge des données, réservée au super administrateur. Chaque action affiche d'abord ce qui sera supprimé : rien n'est effacé sans confirmation.</p>
+    </div>
+</div>
+
+{% if apercu is not null %}
+<div class="info-panel">
+    <div class="panel-heading">
+        <h2>Aperçu — {{ actions[apercu.action] }}{% if apercu.site %} · site {{ apercu.site }}{% endif %}</h2>
+    </div>
+    <div class="alert alert-warning">Cette opération est définitive. Vérifiez le détail avant de confirmer.</div>
+    <table class="data-table">
+        <thead>
+            <tr><th>Données</th><th class="num">Lignes</th></tr>
+        </thead>
+        <tbody>
+            {% for ligne in apercu.lignes %}
+            <tr>
+                <td>{{ ligne.label }}</td>
+                <td class="num">{{ ligne.nombre }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr>
+                <th>Total</th>
+                <th class="num">{{ apercu.lignes|column('nombre')|reduce((total, n) => total + n, 0) }}</th>
+            </tr>
+        </tfoot>
+    </table>
+    <form method="post" action="{{ path('app_admin_base_executer') }}" class="panel-footer">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('base_executer') }}">
+        <input type="hidden" name="action" value="{{ apercu.action }}">
+        <input type="hidden" name="site" value="{{ apercu.site }}">
+        <a href="{{ path('app_admin_base_index') }}" class="btn btn-reset">Annuler</a>
+        <button type="submit" class="btn btn-danger">Confirmer la purge</button>
+    </form>
+</div>
+{% endif %}
+
+<div class="info-panel">
+    <div class="panel-heading"><h2>Purger un site</h2></div>
+    <p class="muted">Supprime tout ce qui concerne un site : radiogrammes, boîtes, campagnes, lots, emprunts, relances, observations et lignes d'erreurs d'import. Les comptes utilisateurs sont conservés.</p>
+    <form method="post" action="{{ path('app_admin_base_apercu') }}" class="inline-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('base') }}">
+        <input type="hidden" name="action" value="site">
+        <select name="site" required>
+            <option value="">Site…</option>
+            {% for s in sites %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn-danger">Aperçu</button>
+    </form>
+</div>
+
+<div class="info-panel">
+    <div class="panel-heading"><h2>Purger les radiogrammes et boîtes d'un site</h2></div>
+    <p class="muted">Supprime les radiogrammes du site, leurs boîtes, les observations et emprunts de ces boîtes, les lignes de soudures qui les référencent dans les campagnes et les erreurs d'import. Les campagnes et lots sont conservés.</p>
+    <form method="post" action="{{ path('app_admin_base_apercu') }}" class="inline-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('base') }}">
+        <input type="hidden" name="action" value="radiogrammes">
+        <select name="site" required>
+            <option value="">Site…</option>
+            {% for s in sites %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn-danger">Aperçu</button>
+    </form>
+</div>
+
+<div class="info-panel">
+    <div class="panel-heading"><h2>Purger les campagnes d'un site</h2></div>
+    <p class="muted">Supprime les campagnes du site avec leurs lots, lignes de soudures, emprunts et relances. Les boîtes dont les emprunts en cours sont supprimés repassent « Disponible ». Les radiogrammes et boîtes sont conservés.</p>
+    <form method="post" action="{{ path('app_admin_base_apercu') }}" class="inline-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('base') }}">
+        <input type="hidden" name="action" value="campagnes">
+        <select name="site" required>
+            <option value="">Site…</option>
+            {% for s in sites %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn-danger">Aperçu</button>
+    </form>
+</div>
+
+<div class="info-panel">
+    <div class="panel-heading"><h2>Purger le journal des mouvements</h2></div>
+    <p class="muted">Vide tout l'historique des actions (sorties, retours, imports, purges...). La purge elle-même reste tracée : le journal repart de zéro avec la seule entrée de cette purge.</p>
+    <form method="post" action="{{ path('app_admin_base_apercu') }}" class="inline-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('base') }}">
+        <input type="hidden" name="action" value="mouvements">
+        <button type="submit" class="btn btn-danger">Aperçu</button>
+    </form>
+</div>
+
+<div class="info-panel">
+    <div class="panel-heading"><h2>Purger les utilisateurs</h2></div>
+    <p class="muted">Supprime tous les comptes sauf les super administrateurs. Les campagnes et observations qu'ils ont créées sont réattribuées à votre compte ; les lots perdent leur compte lié (l'e-mail du responsable est conservé) ; les emprunts et le journal sont anonymisés.</p>
+    <form method="post" action="{{ path('app_admin_base_apercu') }}" class="inline-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('base') }}">
+        <input type="hidden" name="action" value="users">
+        <button type="submit" class="btn btn-danger">Aperçu</button>
+    </form>
+</div>
+{% endblock %}

@@ -55,7 +55,7 @@
                 <td data-label="Statut"><span class="badge-statut statut-{{ b.statut }}">{{ b.statutLabel }}</span></td>
                 <td data-label="Emprunt en cours">
                     {% if emprunt %}
-                        {{ emprunt.emprunteur }}{% if emprunt.entreprise %} ({{ emprunt.entreprise }}){% endif %}, retour {{ emprunt.dateRetourPrevue|date('d/m/Y') }}
+                        Sortie le {{ emprunt.dateSortie|date('d/m/Y') }} par {{ emprunt.createdBy ? emprunt.createdBy.displayName : emprunt.emprunteur }}{% if emprunt.entreprise %} ({{ emprunt.entreprise }}){% endif %}
                         {% if emprunt.isEnRetard %}<span class="badge-statut statut-retard">En retard</span>{% endif %}
                     {% else %}—{% endif %}
                 </td>

@@ -21,7 +21,7 @@ beforeEach(function () {
     $schema->dropSchema($metadata);
     $schema->createSchema($metadata);
 
-    $user = (new User())->setEmail('charge@wikiradio.fr')->setPassword('x')->setRoles(['ROLE_ADMIN']);
+    $user = (new User())->setEmail('charge@wikiradio.fr')->setPassword('x')->setRoles(['ROLE_SUPER_ADMIN']);
     $campagne = (new Campagne())->setNom('1P2728')->setSite('PEN')->setCreatedBy($user);
     $this->lot = (new Lot())->setEntreprise('ENDEL')->setResponsableEmail('endel@example.com')
         ->setDateRetourPrevue(new DateTimeImmutable('2099-06-30'));
@@ -56,6 +56,7 @@ test('la relance part au responsable avec le chargé d\'affaires en copie', func
     self::assertEmailAddressContains($email, 'To', 'endel@example.com');
     self::assertEmailAddressContains($email, 'Cc', 'charge@wikiradio.fr');
     self::assertEmailHtmlBodyContains($email, '30/06/2099');
+    expect($email->getSubject())->toContain('campagne « PEN-1P2728 »');
 });
 
 test('rien ne part après le retour des boîtes, ni en simulation', function () {

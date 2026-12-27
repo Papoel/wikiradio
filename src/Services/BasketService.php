@@ -19,6 +19,7 @@ class BasketService
     public function __construct(
         private readonly RequestStack $requestStack,
         private readonly RadiogrammeRepository $radiogrammeRepository,
+        private readonly SiteScope $scope,
     ) {
     }
 
@@ -30,6 +31,19 @@ class BasketService
     {
         $basket = $this->ids();
         $before = count($basket);
+        $sites = $this->scope->sites();
+        if ($sites !== null && $ids !== []) {
+            if ($sites === []) {
+                $ids = [];
+            } else {
+                $autorises = $this->radiogrammeRepository->createQueryBuilder('r')
+                    ->select('r.id')
+                    ->where('r.id IN (:ids)')->andWhere('r.site IN (:sites)')
+                    ->setParameter('ids', $ids)->setParameter('sites', $sites)
+                    ->getQuery()->getSingleColumnResult();
+                $ids = array_map('intval', $autorises);
+            }
+        }
         $basket = array_values(array_unique(array_merge($basket, array_map('intval', $ids))));
         $this->save($basket);
 
@@ -72,11 +86,18 @@ class BasketService
             return [];
         }
 
-        $entities = $this->radiogrammeRepository->createQueryBuilder('r')
+        $qb = $this->radiogrammeRepository->createQueryBuilder('r')
             ->where('r.id IN (:ids)')
-            ->setParameter('ids', $ids)
-            ->getQuery()
-            ->getResult();
+            ->setParameter('ids', $ids);
+        $sites = $this->scope->sites();
+        if ($sites !== null) {
+            if ($sites === []) {
+                return [];
+            }
+            $qb->andWhere('r.site IN (:sites)')->setParameter('sites', $sites);
+        }
+
+        $entities = $qb->getQuery()->getResult();
 
         $byId = [];
         foreach ($entities as $entity) {

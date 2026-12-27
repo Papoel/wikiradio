@@ -1,0 +1,102 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Analyse de l'import{% endblock %}
+
+{% block body %}
+{% set t = rapport.totaux %}
+{% set aImporter = t.nouvelles + t.existantes %}
+<a href="{{ path('app_import_index') }}" class="back-link">← Nouvel import</a>
+<div class="page-head">
+    <div>
+        <h1>{{ rapport.import ? 'Import terminé' : 'Analyse de l\'import' }}</h1>
+        <p class="page-subtitle">Site {{ rapport.site }} · {{ rapport.fichiers|length }} fichier(s) · {{ t.lignes|number_format(0, ',', ' ') }} ligne(s) lue(s)</p>
+    </div>
+    <div class="page-actions">
+        <a href="{{ path('app_import_export', {token: token}) }}" class="btn btn-reset">Télécharger le fichier Excel regroupé</a>
+        {% if rapport.import %}
+            <a href="{{ path('app_radiogramme_index') }}" class="btn btn-primary">Voir les radiogrammes</a>
+        {% elseif aImporter > 0 %}
+            <form method="post" action="{{ path('app_import_confirm', {token: token}) }}" class="inline-form" data-attente="Import en cours…">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('import') }}">
+                <button type="submit" class="btn btn-primary">Importer {{ aImporter|number_format(0, ',', ' ') }} radiogrammes</button>
+            </form>
+        {% endif %}
+    </div>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card"><div class="stat-value">{{ t.nouvelles|number_format(0, ',', ' ') }}</div><div class="stat-label">Nouvelles soudures</div></div>
+    <div class="stat-card"><div class="stat-value">{{ t.existantes|number_format(0, ',', ' ') }}</div><div class="stat-label">Déjà en base (mises à jour)</div></div>
+    <div class="stat-card"><div class="stat-value">{{ t.boites_nouvelles|number_format(0, ',', ' ') }}</div><div class="stat-label">Nouvelles boîtes</div></div>
+    <div class="stat-card"><div class="stat-value">{{ t.doublons|number_format(0, ',', ' ') }}</div><div class="stat-label">Doublons ignorés</div></div>
+    <div class="stat-card {{ t.rejetees > 0 ? 'stat-card-alert' }}"><div class="stat-value">{{ t.rejetees|number_format(0, ',', ' ') }}</div><div class="stat-label">Lignes rejetées</div></div>
+</div>
+
+<section class="section">
+    <div class="section-head"><h2>Compatibilité des fichiers</h2></div>
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead><tr><th>Fichier</th><th>Verdict</th><th>Lignes</th><th>Retenues</th><th>Doublons</th><th>Rejets</th><th>Remarques</th></tr></thead>
+            <tbody>
+                {% for f in rapport.fichiers %}
+                <tr>
+                    <td data-label="Fichier"><strong>{{ f.nom }}</strong></td>
+                    <td data-label="Verdict">
+                        {% if f.erreur or f.manquantes %}
+                            <span class="badge-statut statut-retard">Incompatible</span>
+                        {% elseif f.rejetees > 0 %}
+                            <span class="badge-statut statut-sortie">Avec rejets</span>
+                        {% else %}
+                            <span class="badge-statut statut-terminee">Compatible</span>
+                        {% endif %}
+                    </td>
+                    <td data-label="Lignes">{{ f.lignes|number_format(0, ',', ' ') }}</td>
+                    <td data-label="Retenues">{{ f.valides|number_format(0, ',', ' ') }}</td>
+                    <td data-label="Doublons">{{ f.doublons|number_format(0, ',', ' ') }}</td>
+                    <td data-label="Rejets">{{ f.rejetees|number_format(0, ',', ' ') }}</td>
+                    <td data-label="Remarques">
+                        {% if f.erreur %}{{ f.erreur }}
+                        {% elseif f.manquantes %}Colonne(s) manquante(s) : {{ f.manquantes|join(', ') }}
+                        {% elseif f.ignorees %}<span class="muted">Colonnes non reprises : {{ f.ignorees|join(', ') }}</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+{% if rapport.motifs %}
+<section class="section">
+    <div class="section-head">
+        <h2>Lignes rejetées</h2>
+        {% if rejets_stockes %}
+            <a href="{{ path('app_import_erreurs') }}" class="btn btn-reset">Voir les erreurs à corriger</a>
+        {% else %}
+            <form method="post" action="{{ path('app_import_rejets', {token: token}) }}" class="inline-form">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('import') }}">
+                <button type="submit" class="btn btn-reset">Enregistrer les {{ t.rejetees|number_format(0, ',', ' ') }} rejets pour correction</button>
+            </form>
+        {% endif %}
+    </div>
+    <p class="muted">Les lignes rejetées sont rangées d'office dans « Erreurs à corriger » (badge du menu Import) : elles s'y corrigent une à une ou en masse. La liste complète est aussi dans la feuille « Rejets » du fichier Excel regroupé.</p>
+    <p>{% for motif, nombre in rapport.motifs %}<span class="chip">{{ motif }} : {{ nombre|number_format(0, ',', ' ') }}</span> {% endfor %}</p>
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead><tr><th>Fichier</th><th>Ligne</th><th>Motif</th><th>Contenu</th></tr></thead>
+            <tbody>
+                {% for r in rapport.exemples %}
+                <tr>
+                    <td data-label="Fichier">{{ r.fichier }}</td>
+                    <td data-label="Ligne">{{ r.ligne }}</td>
+                    <td data-label="Motif">{{ r.motif }}</td>
+                    <td class="muted" data-label="Contenu">{{ r.contenu|length > 110 ? r.contenu|slice(0, 110) ~ '…' : r.contenu }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+{% endblock %}

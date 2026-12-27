@@ -1,0 +1,60 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Observations sur les boîtes{% endblock %}
+
+{% block body %}
+<div class="page-head">
+    <div>
+        <h1>Observations sur les boîtes</h1>
+        <p class="page-subtitle">Signalements déposés sur les boîtes de votre périmètre — à vérifier puis marquer traités.</p>
+    </div>
+    <div class="page-actions">
+        <a href="{{ path('app_observation_index') }}" class="btn {{ filtre is null ? 'btn-primary' : 'btn-reset' }}">Toutes</a>
+        <a href="{{ path('app_observation_index', {statut: 'en_attente'}) }}" class="btn {{ filtre == 'en_attente' ? 'btn-primary' : 'btn-reset' }}">En attente</a>
+        <a href="{{ path('app_observation_index', {statut: 'traitee'}) }}" class="btn {{ filtre == 'traitee' ? 'btn-primary' : 'btn-reset' }}">Traitées</a>
+    </div>
+</div>
+
+{% if observations is empty %}
+    <div class="empty-state">Aucune observation{{ filtre == 'en_attente' ? ' en attente' : '' }}.</div>
+{% else %}
+<div class="table-wrapper">
+    <table class="data-table">
+        <thead>
+            <tr><th>Déposée le</th><th>Boîte</th><th>Auteur</th><th>Observation</th><th>Statut</th><th></th></tr>
+        </thead>
+        <tbody>
+            {% for o in observations %}
+            <tr>
+                <td data-label="Déposée le">{{ o.createdAt|date('d/m/Y H:i') }}</td>
+                <td data-label="Boîte"><a href="{{ path('app_boite_show', {id: o.boite.id}) }}"><strong>{{ o.boite.numero }}</strong></a><br><small class="muted">{{ o.boite.site }}</small></td>
+                <td data-label="Auteur">{{ o.auteur.email }}</td>
+                <td data-label="Observation">{{ o.texte|nl2br }}
+                    {% if o.reponse %}<br><small class="muted"><strong>Traitement :</strong> {{ o.reponse }}</small>{% endif %}
+                    {% if is_granted('ROLE_ADMIN') and o.isEnAttente %}
+                    <form method="post" action="{{ path('app_observation_traiter', {id: o.id}) }}" class="traiter-form">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('observation_traiter') }}">
+                        <input type="text" name="reponse" maxlength="500" placeholder="Action effectuée (optionnel) — ex. : soudure remise dans la boîte C442" class="traiter-reponse">
+                        <button type="submit" class="btn-small">Marquer traitée</button>
+                    </form>
+                    {% endif %}
+                </td>
+                <td data-label="Statut">
+                    <span class="badge-statut {{ o.isEnAttente ? 'statut-retard' : 'statut-terminee' }}">{{ o.statutLabel }}</span>
+                    {% if o.traiteeLe %}<br><small class="muted">le {{ o.traiteeLe|date('d/m/Y') }}{% if o.traiteePar %} par {{ o.traiteePar.email }}{% endif %}</small>{% endif %}
+                </td>
+                <td class="row-actions">
+                    {% if is_granted('ROLE_ADMIN') and not o.isEnAttente %}
+                    <form method="post" action="{{ path('app_observation_en_attente', {id: o.id}) }}">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('observation_traiter') }}">
+                        <button type="submit" class="btn-link">Remettre en attente</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endblock %}

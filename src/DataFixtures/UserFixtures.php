@@ -12,8 +12,8 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 class UserFixtures extends Fixture
 {
     private const USERS = [
-        ['admin@wikiradio.fr', 'Admin2026!', ['ROLE_ADMIN']],
-        ['operateur@wikiradio.fr', 'Operateur2026!', []],
+        ['bruce.wayne@gotham.city', 'Admin1234', ['ROLE_SUPER_ADMIN'], [], 'Bruce Wayne'],
+        ['chris@wikiradio.fr', 'Penly1234', ['ROLE_ADMIN'], ['PEN'], 'Christopher Gosselin']
     ];
 
     public function __construct(
@@ -23,9 +23,9 @@ class UserFixtures extends Fixture
 
     public function load(ObjectManager $manager): void
     {
-        foreach (self::USERS as [$email, $password, $roles]) {
+        foreach (self::USERS as [$email, $password, $roles, $sites, $nom]) {
             $user = $manager->getRepository(User::class)->findOneBy(['email' => $email]) ?? new User();
-            $user->setEmail($email)->setRoles($roles);
+            $user->setEmail($email)->setRoles($roles)->setSites($sites)->setNom($nom);
             $user->setPassword($this->passwordHasher->hashPassword($user, $password));
             $manager->persist($user);
         }

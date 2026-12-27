@@ -1,0 +1,100 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Import{% endblock %}
+
+{% block body %}
+<div class="container-narrow">
+    <div class="page-head">
+        <div>
+            <h1>Importer des fichiers</h1>
+            <p class="page-subtitle">Les fichiers sont d'abord analysés. Rien n'est enregistré avant votre confirmation.</p>
+        </div>
+        <div class="page-actions">
+            <a href="{{ path('app_import_erreurs') }}" class="btn btn-reset">Erreurs à corriger{% if erreurs > 0 %} ({{ erreurs }}){% endif %}</a>
+        </div>
+    </div>
+
+    <form method="post" action="{{ path('app_import_analyse') }}" enctype="multipart/form-data" class="info-panel" data-attente="Analyse en cours…">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('import') }}">
+
+        <div class="form-group">
+            <label for="site">Site (trigramme) *</label>
+            {% if siteVerrouille %}
+                {# Admin de site mono-site : pas de choix, le site est le sien. #}
+                <input type="text" id="site" value="{{ siteVerrouille }}" disabled>
+                <input type="hidden" name="site" value="{{ siteVerrouille }}">
+                <small class="muted">Site attribué à votre compte. Le site n'est écrit dans aucun fichier.</small>
+            {% elseif is_granted('ROLE_SUPER_ADMIN') %}
+                {# Le super admin importe sur n'importe quel site, même encore vide. #}
+                <input type="text" id="site" name="site" required maxlength="50" list="sites" placeholder="PEN">
+                <datalist id="sites">{% for site in sites %}<option value="{{ site }}">{% endfor %}</datalist>
+                <small class="muted">Le site n'est écrit dans aucun fichier.</small>
+            {% else %}
+                <select id="site" name="site" required>
+                    <option value="">Choisir…</option>
+                    {% for site in sites %}
+                        <option value="{{ site }}">{{ site }}</option>
+                    {% endfor %}
+                </select>
+                <small class="muted">Le site n'est écrit dans aucun fichier.</small>
+            {% endif %}
+        </div>
+
+        <label class="depot" data-depot>
+            <input type="file" name="fichiers[]" multiple accept=".xls,.xlsx,.csv">
+            <strong>Glissez vos fichiers ici</strong>
+            <span class="muted">ou cliquez pour les choisir (.xls, .xlsx, .csv)</span>
+            <span class="depot-liste" data-depot-liste></span>
+        </label>
+
+        <div class="panel-footer">
+            {% if datas is not empty %}
+                <button type="submit" name="source" value="datas" class="btn btn-reset" style="margin-right:auto">Analyser le dossier datas/ ({{ datas|length }} fichiers)</button>
+            {% endif %}
+            <button type="submit" name="source" value="upload" class="btn btn-primary">Analyser les fichiers</button>
+        </div>
+    </form>
+
+    {% if datas is not empty %}
+    <details class="info-panel datas-details">
+        <summary>Comment fonctionne « Analyser le dossier datas/ » ?</summary>
+        <p>
+            Le serveur lit le dossier <code>{{ datas_path }}</code> de sa propre machine :
+            il n'y a rien à envoyer. Déposez-y les fichiers <code>.xls</code>, <code>.xlsx</code>
+            ou <code>.csv</code> (sous-dossiers inclus), puis lancez l'analyse.
+            Pour utiliser un autre emplacement, définir <code>DATAS_DIR</code> dans <code>.env.local</code>.
+        </p>
+        <details>
+            <summary>{{ datas|length }} fichier(s) détecté(s)</summary>
+            <ul class="datas-files">
+                {% for nom in datas %}<li><code>{{ nom }}</code></li>{% endfor %}
+            </ul>
+        </details>
+    </details>
+    {% endif %}
+
+    <form method="get" action="{{ path('app_import_exporter') }}" class="info-panel">
+        <div class="section-head"><h2>Exporter la base</h2></div>
+        <p class="muted">Un fichier Excel de toutes les soudures en base, par tranche ou toutes tranches.</p>
+        <div class="form-grid">
+            <div class="form-group">
+                <label for="export-site">Site</label>
+                <select id="export-site" name="site">
+                    <option value="">Tous les sites</option>
+                    {% for site in sites %}<option value="{{ site }}">{{ site }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="export-tranche">Tranche</label>
+                <select id="export-tranche" name="tranche">
+                    <option value="">Toutes les tranches</option>
+                    {% for tranche in tranches %}<option value="{{ tranche }}">Tranche {{ tranche }}</option>{% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="panel-footer">
+            <button type="submit" class="btn btn-primary">Télécharger le fichier Excel</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

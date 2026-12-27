@@ -18,12 +18,27 @@
         </div>
     </div>
 
-    <form method="post" class="info-panel form-card">
+    <form method="post" class="info-panel form-card" data-lot-form>
         <input type="hidden" name="_csrf_token" value="{{ csrf_token('lot_form') }}">
+        <input type="hidden" name="responsable_compte" id="responsable_compte" value="{{ lot.responsable ? lot.responsable.id : '' }}">
+        <script type="application/json" id="responsables-data">{{ responsablesJson|raw }}</script>
+        <script type="application/json" id="responsable-courant">{{ {
+            nom: lot.responsableNom,
+            email: lot.responsableEmail,
+            compte: lot.responsable ? lot.responsable.id : null
+        }|json_encode(constant('JSON_UNESCAPED_UNICODE') + constant('JSON_HEX_TAG') + constant('JSON_HEX_APOS') + constant('JSON_HEX_QUOT') + constant('JSON_HEX_AMP'))|raw }}</script>
         <div class="form-grid">
             <div class="form-group">
-                <label for="entreprise">Entreprise *</label>
-                <input type="text" id="entreprise" name="entreprise" required maxlength="180" value="{{ lot.entreprise }}">
+                <label for="entreprise_select">Entreprise *</label>
+                <select id="entreprise_select" required>
+                    <option value="" disabled {{ lot.entreprise is empty ? 'selected' }}>Choisir une société…</option>
+                    {% for e in entreprises %}<option value="{{ e }}" {{ lot.entreprise == e ? 'selected' }}>{{ e }}</option>{% endfor %}
+                    <option value="__nouvelle__" {{ lot.entreprise is not empty and lot.entreprise not in entreprises ? 'selected' }}>Nouvelle société…</option>
+                </select>
+                <input type="text" id="entreprise" name="entreprise" maxlength="180" autocomplete="off"
+                       placeholder="Nom de la nouvelle société" value="{{ lot.entreprise }}"
+                       {{ lot.entreprise is empty or lot.entreprise in entreprises ? 'hidden' }}>
+                <small class="muted">« Nouvelle société… » affiche le champ de saisie du nom.</small>
             </div>
             <div class="form-group">
                 <label for="date_retour_prevue">Retour des boîtes au plus tard *</label>
@@ -32,8 +47,13 @@
                        {% if campagne.dateDebut %}min="{{ campagne.dateDebut|date('Y-m-d') }}"{% endif %}
                        {% if campagne.dateFin %}max="{{ campagne.dateFin|date('Y-m-d') }}"{% endif %}>
             </div>
+            <div class="form-group form-group-full">
+                <label for="responsable_select">Responsable de la société</label>
+                <select id="responsable_select" data-responsable-select></select>
+                <small class="muted">Responsables déjà connus de la société choisie, puis comptes responsables. Un responsable saisi à la main rejoint la liste pour les prochains lots.</small>
+            </div>
             <div class="form-group">
-                <label for="responsable_nom">Responsable société</label>
+                <label for="responsable_nom">Nom du responsable</label>
                 <input type="text" id="responsable_nom" name="responsable_nom" maxlength="120" value="{{ lot.responsableNom }}">
             </div>
             <div class="form-group">
