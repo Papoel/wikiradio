@@ -15,8 +15,8 @@ PHP = php
 NPM = npm
 DOCKER_COMPOSE = docker compose
 DOCKER_RUN = docker run
-PHPQA = jakzal/phpqa:php8.4
-PHPQA_RUN = $(DOCKER_RUN) --init --rm -v $(PWD):/project -w /project $(PHPQA)
+PHPQA = jakzal/phpqa:php8.5
+PHPQA_RUN = $(DOCKER_RUN) --init --rm -v "$(CURDIR):/project" -w /project $(PHPQA)
 PEST = ./vendor/bin/pest
 
 # Default target
@@ -63,14 +63,14 @@ cc: clear-cache ## Alias pour clear-cache
 ## —— ✅ Tests & Qualité ———————————————————————————————————
 test: ## Exécute les tests
 	@if [ -d "tests" ]; then \
-		$(PHP) bin/phpunit; \
+		$(PHP) bin/phpunit -c phpunit.dist.xml; \
 	else \
 		echo "$(YELLOW)Aucun test trouvé.$(NC)"; \
 	fi
 
 pest: ## Exécute les tests avec Pest
 	@if [ -f "$(PEST)" ]; then \
-		$(PEST) --colors=always; \
+		$(PEST) -c phpunit.dist.xml --colors=always; \
 	else \
 		echo "$(YELLOW)Pest n'est pas installé. Installation...$(NC)"; \
 		$(COMPOSER) remove phpunit/phpunit; \
@@ -94,7 +94,7 @@ phpstan: ## Analyse statique du code avec PHPStan
 
 phpmd: ## Détecte les problèmes potentiels avec PHP Mess Detector
 	@echo "$(GREEN)Détection des problèmes potentiels avec PHP Mess Detector...$(NC)"
-	$(PHPQA_RUN) phpmd src text cleancode,codesize,controversial,design,naming,unusedcode --ignore-violations-on-exit
+	$(PHPQA_RUN) phpmd analyze src --format=text --ignore-violations-on-exit
 
 phpcpd: ## Détecte le code dupliqué avec PHP Copy/Paste Detector
 	@echo "$(GREEN)Détection du code dupliqué avec PHP Copy/Paste Detector...$(NC)"
@@ -125,8 +125,6 @@ before-commit: ## Exécute toutes les vérifications avant de commit
 	@echo "# TODO avant de commit\n\nCe fichier a été généré automatiquement par \`make before-commit\` le $(shell date +%d-%m-%Y) à $(shell date +%Hh%M).\n\n## Liste des problèmes à corriger\n" > TODO-BEFORE-COMMIT.md
 	@echo "$(YELLOW)Vérification des dépendances vulnérables...$(NC)"
 	@$(COMPOSER) audit
-	@echo "$(YELLOW)Vérification des failles de sécurité...$(NC)"
-	@$(PHPQA_RUN) local-php-security-checker
 	@echo "$(YELLOW)Vérification de la syntaxe des fichiers PHP...$(NC)"
 	@$(PHPQA_RUN) parallel-lint --exclude vendor --exclude var .
 	@echo "$(YELLOW)Correction automatique du style de code...$(NC)"
@@ -175,7 +173,7 @@ before-commit: ## Exécute toutes les vérifications avant de commit
 	@cat psalm-output.tmp
 	@rm psalm-output.tmp
 	@echo "$(YELLOW)Vérification des problèmes potentiels (PHPMD)...$(NC)"
-	@$(PHPQA_RUN) phpmd src text cleancode,codesize,controversial,design,naming,unusedcode --ignore-violations-on-exit > phpmd-output.tmp 2>&1 || true
+	@$(PHPQA_RUN) phpmd analyze src --format=text --ignore-violations-on-exit > phpmd-output.tmp 2>&1 || true
 	@if [ -s phpmd-output.tmp ]; then \
 		echo "### Problèmes détectés par PHPMD\n" >> TODO-BEFORE-COMMIT.md; \
 		grep "/project/src/" phpmd-output.tmp | sed -E 's|/project/src/([^:]+):([0-9]+)[[:space:]]+([^[:space:]]+)[[:space:]]+(.+)|- [ ] [**\1:\2**](src/\1#L\2): \3 - \4|' >> TODO-BEFORE-COMMIT.md; \
@@ -200,10 +198,10 @@ before-commit: ## Exécute toutes les vérifications avant de commit
 	@if [ -d "tests" ]; then \
 		if [ -f "$(PEST)" ]; then \
 			echo "$(YELLOW)Exécution des tests avec Pest...$(NC)"; \
-			$(PEST) --colors=always || true; \
+			$(PEST) -c phpunit.dist.xml --colors=always || true; \
 		else \
 			echo "$(YELLOW)Exécution des tests avec PHPUnit...$(NC)"; \
-			$(PHP) bin/phpunit --testdox || true; \
+			$(PHP) bin/phpunit -c phpunit.dist.xml --testdox || true; \
 		fi; \
 	else \
 		echo "$(YELLOW)Aucun test trouvé.$(NC)"; \
@@ -282,7 +280,6 @@ table-count: ## Affiche le nombre d'enregistrements dans une table
 ## —— 🔒 Sécurité ———————————————————————————————————————————
 security: ## Vérifie les vulnérabilités de sécurité
 	$(COMPOSER) audit
-	$(PHPQA_RUN) local-php-security-checker
 
 ## —— 📦 Dépendances ——————————————————————————————————————
 check-deps: ## Vérifie les dépendances obsolètes
