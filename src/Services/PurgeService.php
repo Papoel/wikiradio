@@ -109,24 +109,42 @@ class PurgeService
         $emprunts = "boite_id IN ({$boites}) OR campagne_id IN ({$campagnes}) OR lot_id IN ({$lots})";
 
         return [
-            $this->etape('Relances',
-                "DELETE FROM relances WHERE lot_id IN ({$lots}) OR emprunt_id IN (SELECT id FROM emprunts WHERE {$emprunts})"),
-            $this->etape('Emprunts',
-                "DELETE FROM emprunts WHERE {$emprunts}"),
-            $this->etape('Observations sur boîtes',
-                "DELETE FROM observations WHERE boite_id IN ({$boites})"),
-            $this->etape('Soudures rattachées aux campagnes',
-                "DELETE FROM campagnes_soudures WHERE campagne_id IN ({$campagnes}) OR radiogramme_id IN ({$radios})"),
-            $this->etape('Lots',
-                "DELETE FROM lots WHERE campagne_id IN ({$campagnes})"),
-            $this->etape('Campagnes',
-                'DELETE FROM campagnes WHERE site = :site'),
-            $this->etape('Boîtes',
-                'DELETE FROM boites WHERE site = :site'),
-            $this->etape("Lignes d'erreurs d'import",
-                'DELETE FROM radiogrammes_errors WHERE site = :site'),
-            $this->etape('Radiogrammes',
-                'DELETE FROM radiogrammes WHERE site = :site'),
+            $this->etape(
+                'Relances',
+                "DELETE FROM relances WHERE lot_id IN ({$lots}) OR emprunt_id IN (SELECT id FROM emprunts WHERE {$emprunts})"
+            ),
+            $this->etape(
+                'Emprunts',
+                "DELETE FROM emprunts WHERE {$emprunts}"
+            ),
+            $this->etape(
+                'Observations sur boîtes',
+                "DELETE FROM observations WHERE boite_id IN ({$boites})"
+            ),
+            $this->etape(
+                'Soudures rattachées aux campagnes',
+                "DELETE FROM campagnes_soudures WHERE campagne_id IN ({$campagnes}) OR radiogramme_id IN ({$radios})"
+            ),
+            $this->etape(
+                'Lots',
+                "DELETE FROM lots WHERE campagne_id IN ({$campagnes})"
+            ),
+            $this->etape(
+                'Campagnes',
+                'DELETE FROM campagnes WHERE site = :site'
+            ),
+            $this->etape(
+                'Boîtes',
+                'DELETE FROM boites WHERE site = :site'
+            ),
+            $this->etape(
+                "Lignes d'erreurs d'import",
+                'DELETE FROM radiogrammes_errors WHERE site = :site'
+            ),
+            $this->etape(
+                'Radiogrammes',
+                'DELETE FROM radiogrammes WHERE site = :site'
+            ),
         ];
     }
 
@@ -139,20 +157,34 @@ class PurgeService
         $radios = 'SELECT id FROM radiogrammes WHERE site = :site';
 
         return [
-            $this->etape('Relances',
-                "DELETE FROM relances WHERE emprunt_id IN (SELECT id FROM emprunts WHERE boite_id IN ({$boites}))"),
-            $this->etape('Emprunts',
-                "DELETE FROM emprunts WHERE boite_id IN ({$boites})"),
-            $this->etape('Observations sur boîtes',
-                "DELETE FROM observations WHERE boite_id IN ({$boites})"),
-            $this->etape('Soudures rattachées aux campagnes',
-                "DELETE FROM campagnes_soudures WHERE radiogramme_id IN ({$radios})"),
-            $this->etape('Boîtes',
-                'DELETE FROM boites WHERE site = :site'),
-            $this->etape("Lignes d'erreurs d'import",
-                'DELETE FROM radiogrammes_errors WHERE site = :site'),
-            $this->etape('Radiogrammes',
-                'DELETE FROM radiogrammes WHERE site = :site'),
+            $this->etape(
+                'Relances',
+                "DELETE FROM relances WHERE emprunt_id IN (SELECT id FROM emprunts WHERE boite_id IN ({$boites}))"
+            ),
+            $this->etape(
+                'Emprunts',
+                "DELETE FROM emprunts WHERE boite_id IN ({$boites})"
+            ),
+            $this->etape(
+                'Observations sur boîtes',
+                "DELETE FROM observations WHERE boite_id IN ({$boites})"
+            ),
+            $this->etape(
+                'Soudures rattachées aux campagnes',
+                "DELETE FROM campagnes_soudures WHERE radiogramme_id IN ({$radios})"
+            ),
+            $this->etape(
+                'Boîtes',
+                'DELETE FROM boites WHERE site = :site'
+            ),
+            $this->etape(
+                "Lignes d'erreurs d'import",
+                'DELETE FROM radiogrammes_errors WHERE site = :site'
+            ),
+            $this->etape(
+                'Radiogrammes',
+                'DELETE FROM radiogrammes WHERE site = :site'
+            ),
         ];
     }
 
@@ -166,16 +198,26 @@ class PurgeService
         $emprunts = "campagne_id IN ({$campagnes}) OR lot_id IN ({$lots})";
 
         return [
-            $this->etape('Relances',
-                "DELETE FROM relances WHERE lot_id IN ({$lots}) OR emprunt_id IN (SELECT id FROM emprunts WHERE {$emprunts})"),
-            $this->etape('Emprunts',
-                "DELETE FROM emprunts WHERE {$emprunts}"),
-            $this->etape('Soudures rattachées aux campagnes',
-                "DELETE FROM campagnes_soudures WHERE campagne_id IN ({$campagnes})"),
-            $this->etape('Lots',
-                "DELETE FROM lots WHERE campagne_id IN ({$campagnes})"),
-            $this->etape('Campagnes',
-                'DELETE FROM campagnes WHERE site = :site'),
+            $this->etape(
+                'Relances',
+                "DELETE FROM relances WHERE lot_id IN ({$lots}) OR emprunt_id IN (SELECT id FROM emprunts WHERE {$emprunts})"
+            ),
+            $this->etape(
+                'Emprunts',
+                "DELETE FROM emprunts WHERE {$emprunts}"
+            ),
+            $this->etape(
+                'Soudures rattachées aux campagnes',
+                "DELETE FROM campagnes_soudures WHERE campagne_id IN ({$campagnes})"
+            ),
+            $this->etape(
+                'Lots',
+                "DELETE FROM lots WHERE campagne_id IN ({$campagnes})"
+            ),
+            $this->etape(
+                'Campagnes',
+                'DELETE FROM campagnes WHERE site = :site'
+            ),
             // Une boîte n'a plus de sortie en cours quand ses emprunts
             // de la campagne sont supprimés : elle repasse « disponible ».
             [
@@ -228,8 +270,10 @@ class PurgeService
                 'count' => "SELECT COUNT(*) FROM mouvements WHERE user_id IN ({$nonSuper})",
                 'sql' => "UPDATE mouvements SET user_id = NULL WHERE user_id IN ({$nonSuper})",
             ],
-            $this->etape('Comptes utilisateurs supprimés',
-                'DELETE FROM users WHERE roles NOT LIKE \'%"ROLE_SUPER_ADMIN"%\''),
+            $this->etape(
+                'Comptes utilisateurs supprimés',
+                'DELETE FROM users WHERE roles NOT LIKE \'%"ROLE_SUPER_ADMIN"%\''
+            ),
         ];
     }
 

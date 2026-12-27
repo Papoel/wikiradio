@@ -54,8 +54,10 @@ class ObservationController extends AbstractController
         // Périmètre de sites, ou responsable du lot qui détient la boîte.
         $emprunt = $boite->getEmpruntEnCours();
         $user = $this->getUser();
-        if (!$this->scope->autorise($boite->getSite())
-            && !($emprunt?->getLot() !== null && $user instanceof User && $user->gereLot($emprunt->getLot()))) {
+        if (
+            !$this->scope->autorise($boite->getSite())
+            && !($emprunt?->getLot() !== null && $user instanceof User && $user->gereLot($emprunt->getLot()))
+        ) {
             $this->scope->verifier($boite->getSite());
         }
 

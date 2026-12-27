@@ -427,8 +427,10 @@ class LotController extends AbstractController
     private function verifierAcces(Lot $lot): void
     {
         $user = $this->getUser();
-        if (!$this->scope->autorise($lot->getCampagne()->getSite())
-            && !($user instanceof User && $user->gereLot($lot))) {
+        if (
+            !$this->scope->autorise($lot->getCampagne()->getSite())
+            && !($user instanceof User && $user->gereLot($lot))
+        ) {
             $this->scope->verifier($lot->getCampagne()->getSite());
         }
     }

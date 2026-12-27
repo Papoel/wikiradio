@@ -233,9 +233,11 @@ class AccesController extends AbstractController
         }
 
         $sites = [];
-        foreach ($this->entityManager->getConnection()->executeQuery(
-            'SELECT DISTINCT site FROM radiogrammes UNION SELECT DISTINCT site FROM boites ORDER BY site'
-        )->fetchFirstColumn() as $site) {
+        foreach (
+            $this->entityManager->getConnection()->executeQuery(
+                'SELECT DISTINCT site FROM radiogrammes UNION SELECT DISTINCT site FROM boites ORDER BY site'
+            )->fetchFirstColumn() as $site
+        ) {
             $sites[(string) $site] = true;
         }
         foreach ($users->findAll() as $user) {

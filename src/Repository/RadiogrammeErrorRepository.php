@@ -132,12 +132,14 @@ class RadiogrammeErrorRepository extends ServiceEntityRepository
     public function motifsAvecCompteurs(?array $sites = null): array
     {
         $compteurs = [];
-        foreach ($this->qbUnresolved([], $sites)
+        foreach (
+            $this->qbUnresolved([], $sites)
             ->select('r.errorType AS motif, COUNT(r.id) AS n')
             ->groupBy('r.errorType')
             ->orderBy('n', 'DESC')
             ->getQuery()
-            ->getArrayResult() as $row) {
+            ->getArrayResult() as $row
+        ) {
             $compteurs[$row['motif']] = (int) $row['n'];
         }
 
