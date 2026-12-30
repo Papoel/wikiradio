@@ -3,3 +3,8 @@ key_management:
         app: '%env(KMS_DSN)%'
     store:
         key_id: 'app-key'
+        # Secrets dédiés (le premier signe, tous vérifient) — découplés
+        # d'APP_SECRET pour que sa rotation ne casse pas les data keys.
+        secret:
+            - '%env(KMS_STORE_SECRET)%'
+            - '%env(KMS_STORE_SECRET_OLD)%'

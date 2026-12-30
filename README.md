@@ -160,6 +160,8 @@ Variables requises (`.env.local` en dev, variables réelles ou vault en prod) :
 KMS_DSN="sodium://?keys[app-key]=<32 octets en base64>"   # master key : sodium+dir:///etc/kms, AWS KMS, Vault…
 KMS_INDEX_KEY="<data key wrappée>"                        # blind index user-email
 KMS_INDEX_KEY_ID="app-key"
+KMS_STORE_SECRET="<64 car. hex>"                          # signe les data keys du store
+KMS_STORE_SECRET_OLD="<ancienne valeur lors d'une rotation>"
 ```
 
 Générer la master key et la data key de l'index :
@@ -172,6 +174,7 @@ bin/console key-management:generate-data-key app-key
 Points d'attention :
 
 - la data key de l'index (`KMS_INDEX_KEY`) ne doit jamais changer : les tags existants deviendraient invalides ;
+- `KMS_STORE_SECRET` authentifie les data keys : le changer sans reporter l'ancienne valeur dans `KMS_STORE_SECRET_OLD` rend toutes les données chiffrées illisibles. Il est volontairement indépendant d'`APP_SECRET`, qui peut donc tourner sans casser le chiffrement ;
 - toute écriture sur `users` hors ORM laisse `email_index` vide et rend la ligne introuvable ;
 - l'unicité des e-mails est portée par `UNIQ_IDENTIFIER_EMAIL (email_index)`, pas par la colonne chiffrée.
 
