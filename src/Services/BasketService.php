@@ -27,24 +27,20 @@ class BasketService
      * @param int[] $ids
      * @return int nombre d'éléments réellement ajoutés
      */
+    /** @param array<int|string, mixed> $ids valeurs brutes (requête/session) */
     public function add(array $ids): int
     {
         $basket = $this->ids();
         $before = count($basket);
         $sites = $this->scope->sites();
         if ($sites !== null && $ids !== []) {
-            if ($sites === []) {
-                $ids = [];
-            } else {
-                $autorises = $this->radiogrammeRepository->createQueryBuilder('r')
-                    ->select('r.id')
-                    ->where('r.id IN (:ids)')->andWhere('r.site IN (:sites)')
-                    ->setParameter('ids', $ids)->setParameter('sites', $sites)
-                    ->getQuery()->getSingleColumnResult();
-                $ids = array_map('intval', $autorises);
-            }
+            $ids = $sites === [] ? [] : array_map(static fn (mixed $valeur): int => is_scalar($valeur) ? (int) $valeur : 0, $this->radiogrammeRepository->createQueryBuilder('r')
+                ->select('r.id')
+                ->where('r.id IN (:ids)')->andWhere('r.site IN (:sites)')
+                ->setParameter('ids', $ids)->setParameter('sites', $sites)
+                ->getQuery()->getSingleColumnResult());
         }
-        $basket = array_values(array_unique(array_merge($basket, array_map('intval', $ids))));
+        $basket = array_values(array_unique(array_merge($basket, array_map(static fn (mixed $valeur): int => is_scalar($valeur) ? (int) $valeur : 0, $ids))));
         $this->save($basket);
 
         return count($basket) - $before;
@@ -68,7 +64,7 @@ class BasketService
         $session = $this->requestStack->getSession();
         $ids = $session->get(self::SESSION_KEY, []);
 
-        return is_array($ids) ? array_map('intval', $ids) : [];
+        return is_array($ids) ? array_map(static fn (mixed $valeur): int => is_scalar($valeur) ? (int) $valeur : 0, $ids) : [];
     }
 
     public function count(): int
@@ -97,6 +93,7 @@ class BasketService
             $qb->andWhere('r.site IN (:sites)')->setParameter('sites', $sites);
         }
 
+        /** @var list<Radiogramme> $entities */
         $entities = $qb->getQuery()->getResult();
 
         $byId = [];

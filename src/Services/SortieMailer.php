@@ -12,6 +12,9 @@ use Dompdf\Dompdf;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
 use Twig\Environment;
+use App\Repository\UserRepository;
+use DateTimeImmutable;
+use App\Entity\User;
 
 /**
  * Mail de sortie de boîtes adressé au responsable du lot : les boîtes
@@ -26,14 +29,14 @@ class SortieMailer
         private readonly MailerInterface $mailer,
         private readonly Environment $twig,
         private readonly BoiteRepository $boiteRepository,
-        private readonly \App\Repository\UserRepository $userRepository,
+        private readonly UserRepository $userRepository,
     ) {
     }
 
     /**
      * @param Emprunt[] $sorties emprunts créés pour ce lot (post-flush)
      */
-    public function envoyer(Lot $lot, array $sorties, \DateTimeImmutable $retour): void
+    public function envoyer(Lot $lot, array $sorties, DateTimeImmutable $retour): void
     {
         $destinataire = $lot->getResponsableEmail();
         if ($destinataire === null || $sorties === []) {
@@ -43,14 +46,14 @@ class SortieMailer
         $boitesDuLot = $this->boiteRepository->findForLot($lot);
         $restantes = array_values(array_filter(
             $boitesDuLot,
-            static fn (Boite $b): bool => $b->getStatut() !== Boite::STATUT_SORTIE
+            static fn (Boite $boite): bool => $boite->getStatut() !== Boite::STATUT_SORTIE
         ));
 
         // En copie : les admins du site de la campagne, plus celui qui a
         // déclaré la sortie — hors destinataire principal.
         $campagne = $lot->getCampagne();
         $copies = array_map(
-            static fn (\App\Entity\User $u): ?string => $u->getEmail(),
+            static fn (User $user): string => $user->getEmail(),
             $this->userRepository->findAdminsDuSite($campagne->getSite())
         );
         $copies[] = $sorties[0]->getCreatedBy()?->getEmail();

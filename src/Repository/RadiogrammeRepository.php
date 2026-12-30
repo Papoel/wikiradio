@@ -9,6 +9,8 @@ use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
+use DateTimeImmutable;
+use Doctrine\DBAL\Types\Types;
 
 /**
  * @extends ServiceEntityRepository<Radiogramme>
@@ -50,8 +52,11 @@ class RadiogrammeRepository extends ServiceEntityRepository
         $paginator = new Paginator($qb->getQuery());
         $total = count($paginator);
 
+        /** @var list<Radiogramme> $items */
+        $items = iterator_to_array($paginator);
+
         return [
-            'items' => iterator_to_array($paginator),
+            'items' => $items,
             'total' => $total,
             'page' => $page,
             'pages' => max(1, (int) ceil($total / self::PER_PAGE)),
@@ -63,12 +68,18 @@ class RadiogrammeRepository extends ServiceEntityRepository
      *
      * @param array<string, string> $criteria
      */
+    /**
+     * @param array<string, string> $criteria
+     * @param list<string>|null     $sites
+     */
     public function countByCriteria(array $criteria, ?array $sites = null): int
     {
-        return (int) $this->buildSearchQuery($criteria, $sites)
+        $total = $this->buildSearchQuery($criteria, $sites)
             ->select('COUNT(r.id)')
             ->getQuery()
             ->getSingleScalarResult();
+
+        return is_numeric($total) ? (int) $total : 0;
     }
 
     /**
@@ -87,9 +98,12 @@ class RadiogrammeRepository extends ServiceEntityRepository
                 ->orderBy('r.' . $field, 'ASC');
             $this->limiterSites($qb, $sites);
 
+            /** @var list<array<string, mixed>> $lignes */
+            $lignes = $qb->getQuery()->getArrayResult();
+
             return array_map(
-                static fn (array $row): string => (string) current($row),
-                $qb->getQuery()->getArrayResult()
+                static fn (array $row): string => is_scalar($valeur = current($row)) ? (string) $valeur : '',
+                $lignes
             );
         };
 
@@ -100,7 +114,7 @@ class RadiogrammeRepository extends ServiceEntityRepository
                 $sql .= ' AND site IN (' . implode(',', array_fill(0, count($sites), '?')) . ')';
             }
             $annees = array_map(
-                'strval',
+                static fn (mixed $valeur): string => is_scalar($valeur) ? (string) $valeur : '',
                 $this->getEntityManager()->getConnection()
                     ->executeQuery($sql . ' ORDER BY y DESC', $sites ?? [])
                     ->fetchFirstColumn()
@@ -108,7 +122,7 @@ class RadiogrammeRepository extends ServiceEntityRepository
         }
 
         return [
-            'tranches' => $scalar('tranche'),
+            'tranches' => array_map(static fn (string $valeur): int => (int) $valeur, $scalar('tranche')),
             'systemes' => $scalar('systeme'),
             'sites' => $scalar('site'),
             'visites' => $scalar('visite'),
@@ -143,8 +157,8 @@ class RadiogrammeRepository extends ServiceEntityRepository
         if (!empty($criteria['annee']) && ctype_digit($criteria['annee'])) {
             $year = (int) $criteria['annee'];
             $qb->andWhere('r.date >= :anneeDebut AND r.date < :anneeFin')
-                ->setParameter('anneeDebut', new \DateTimeImmutable("$year-01-01"))
-                ->setParameter('anneeFin', new \DateTimeImmutable(($year + 1) . '-01-01'));
+                ->setParameter('anneeDebut', new DateTimeImmutable("$year-01-01"), Types::DATETIME_IMMUTABLE)
+                ->setParameter('anneeFin', new DateTimeImmutable(($year + 1) . '-01-01'), Types::DATETIME_IMMUTABLE);
         }
 
         return $qb;
@@ -163,8 +177,8 @@ class RadiogrammeRepository extends ServiceEntityRepository
         }
         if ($sites === []) {
             $qb->andWhere('1 = 0');
-        } else {
-            $qb->andWhere('r.site IN (:sitesScope)')->setParameter('sitesScope', $sites);
+            return;
         }
+        $qb->andWhere('r.site IN (:sitesScope)')->setParameter('sitesScope', $sites);
     }
 }

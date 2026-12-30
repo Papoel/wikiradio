@@ -33,6 +33,10 @@ class CampagneRepository extends ServiceEntityRepository
             $qb->andWhere('c.site IN (:sitesScope)')->setParameter('sitesScope', $sites);
         }
 
-        return $qb->getQuery()->getResult();
+        /** @var list<Campagne> $resultat */
+        $resultat = $qb->getQuery()
+            ->getResult();
+
+        return $resultat;
     }
 }

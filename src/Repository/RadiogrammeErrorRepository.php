@@ -10,11 +10,6 @@ use Doctrine\Persistence\ManagerRegistry;
 
 /**
  * @extends ServiceEntityRepository<RadiogrammeError>
- *
- * @method RadiogrammeError|null find($id, $lockMode = null, $lockVersion = null)
- * @method RadiogrammeError|null findOneBy(array $criteria, array $orderBy = null)
- * @method RadiogrammeError[]    findAll()
- * @method RadiogrammeError[]    findBy(array $criteria, array $orderBy = null, $limit = null, $offset = null)
  */
 class RadiogrammeErrorRepository extends ServiceEntityRepository
 {
@@ -32,12 +27,15 @@ class RadiogrammeErrorRepository extends ServiceEntityRepository
      */
     public function findUnresolved(): array
     {
-        return $this->createQueryBuilder('r')
+        /** @var list<RadiogrammeError> $resultat */
+        $resultat = $this->createQueryBuilder('r')
             ->andWhere('r.isResolved = :resolved')
             ->setParameter('resolved', false)
             ->orderBy('r.createdAt', 'DESC')
             ->getQuery()
             ->getResult();
+
+        return $resultat;
     }
 
     /**
@@ -71,8 +69,11 @@ class RadiogrammeErrorRepository extends ServiceEntityRepository
         $paginator = new Paginator($qb->getQuery());
         $total = count($paginator);
 
+        /** @var list<RadiogrammeError> $items */
+        $items = iterator_to_array($paginator);
+
         return [
-            'items' => iterator_to_array($paginator),
+            'items' => $items,
             'total' => $total,
             'page' => $page,
             'pages' => max(1, (int) ceil($total / self::PER_PAGE)),
@@ -90,7 +91,10 @@ class RadiogrammeErrorRepository extends ServiceEntityRepository
      */
     public function unresolvedMatching(array $filtres, ?array $sites = null): array
     {
-        return $this->qbUnresolved($filtres, $sites)->orderBy('r.id', 'ASC')->getQuery()->getResult();
+        /** @var list<RadiogrammeError> $resultat */
+        $resultat = $this->qbUnresolved($filtres, $sites)->orderBy('r.id', 'ASC')->getQuery()->getResult();
+
+        return $resultat;
     }
 
     /**
@@ -104,10 +108,9 @@ class RadiogrammeErrorRepository extends ServiceEntityRepository
             ->setParameter('resolved', false);
 
         if ($sites !== null) {
-            if ($sites === []) {
-                $qb->andWhere('1 = 0');
-            } else {
-                $qb->andWhere('r.site IN (:sitesScope)')->setParameter('sitesScope', $sites);
+            $qb->andWhere($sites === [] ? '1 = 0' : 'r.site IN (:sitesScope)');
+            if ($sites !== []) {
+                $qb->setParameter('sitesScope', $sites);
             }
         }
 
@@ -124,22 +127,22 @@ class RadiogrammeErrorRepository extends ServiceEntityRepository
     /**
      * Motifs des erreurs non résolues avec leur nombre de lignes, pour les filtres de la liste.
      *
-     * @return array<string, int> motif => nombre, du plus fréquent au plus rare
-     */
-    /**
      * @param list<string>|null $sites null = tous les sites, [] = aucun
+     *
+     * @return array<string, int> motif => nombre, du plus fréquent au plus rare
      */
     public function motifsAvecCompteurs(?array $sites = null): array
     {
-        $compteurs = [];
-        foreach (
-            $this->qbUnresolved([], $sites)
+        /** @var list<array{motif: string, n: string|int}> $lignes */
+        $lignes = $this->qbUnresolved([], $sites)
             ->select('r.errorType AS motif, COUNT(r.id) AS n')
             ->groupBy('r.errorType')
             ->orderBy('n', 'DESC')
             ->getQuery()
-            ->getArrayResult() as $row
-        ) {
+            ->getArrayResult();
+
+        $compteurs = [];
+        foreach ($lignes as $row) {
             $compteurs[$row['motif']] = (int) $row['n'];
         }
 
@@ -151,13 +154,15 @@ class RadiogrammeErrorRepository extends ServiceEntityRepository
      */
     public function markResolvedAsProcessed(): int
     {
-        return $this->createQueryBuilder('r')
+        $affectees = $this->createQueryBuilder('r')
             ->update()
             ->set('r.isResolved', ':resolved')
             ->where('r.updatedAt IS NOT NULL')
             ->setParameter('resolved', true)
             ->getQuery()
             ->execute();
+
+        return is_int($affectees) ? $affectees : 0;
     }
 
     /**
@@ -167,11 +172,14 @@ class RadiogrammeErrorRepository extends ServiceEntityRepository
      */
     public function findByErrorType(string $errorType): array
     {
-        return $this->createQueryBuilder('r')
+        /** @var list<RadiogrammeError> $resultat */
+        $resultat = $this->createQueryBuilder('r')
             ->andWhere('r.errorType = :errorType')
             ->setParameter('errorType', $errorType)
             ->orderBy('r.createdAt', 'DESC')
             ->getQuery()
             ->getResult();
+
+        return $resultat;
     }
 }

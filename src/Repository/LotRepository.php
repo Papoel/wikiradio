@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
-use App\Entity\Boite;
 use App\Entity\Lot;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
+use App\Entity\User;
+use Doctrine\DBAL\ParameterType;
 
 /**
  * @extends ServiceEntityRepository<Lot>
@@ -27,6 +28,7 @@ class LotRepository extends ServiceEntityRepository
      */
     public function findForSite(string $site): array
     {
+        /** @var list<Lot> */
         return $this->createQueryBuilder('l')
             ->join('l.campagne', 'c')
             ->where('c.site = :site')
@@ -43,13 +45,14 @@ class LotRepository extends ServiceEntityRepository
      *
      * @return Lot[]
      */
-    public function findForResponsable(\App\Entity\User $user): array
+    public function findForResponsable(User $user): array
     {
+        /** @var list<Lot> */
         return $this->createQueryBuilder('l')
             ->join('l.campagne', 'c')
             ->where('l.responsable = :user')
             ->orWhere('l.responsable IS NULL AND LOWER(l.responsableEmail) = :email')
-            ->setParameter('user', $user)
+            ->setParameter('user', $user->getId(), ParameterType::INTEGER)
             ->setParameter('email', mb_strtolower($user->getEmail()))
             ->orderBy('c.nom', 'ASC')
             ->addOrderBy('l.entreprise', 'ASC')
@@ -65,6 +68,7 @@ class LotRepository extends ServiceEntityRepository
      */
     public function findNonResolusPourEmail(string $email): array
     {
+        /** @var list<Lot> */
         return $this->createQueryBuilder('l')
             ->where('l.responsable IS NULL AND LOWER(l.responsableEmail) = :email')
             ->setParameter('email', mb_strtolower($email))
@@ -81,6 +85,7 @@ class LotRepository extends ServiceEntityRepository
      */
     public function entreprises(): array
     {
+        /** @var list<string> $entreprises */
         $entreprises = $this->createQueryBuilder('l')
             ->select('DISTINCT l.entreprise')
             ->orderBy('l.entreprise', 'ASC')
@@ -109,6 +114,7 @@ class LotRepository extends ServiceEntityRepository
      */
     public function responsablesParEntreprise(): array
     {
+        /** @var list<array{entreprise: string, nom: ?string, email: string, compte: ?int}> $rows */
         $rows = $this->createQueryBuilder('l')
             ->select('l.entreprise', 'l.responsableNom AS nom', 'l.responsableEmail AS email', 'IDENTITY(l.responsable) AS compte')
             ->where("l.responsableEmail IS NOT NULL AND l.responsableEmail != ''")
@@ -125,35 +131,16 @@ class LotRepository extends ServiceEntityRepository
                 $groupes[$cleEntreprise][$cleEmail] = [
                     'nom' => $r['nom'] !== null && $r['nom'] !== '' ? $r['nom'] : null,
                     'email' => $r['email'],
-                    'compte' => $r['compte'],
+                    'compte' => $r['compte'] !== null ? (int) $r['compte'] : null,
                 ];
             }
         }
 
-        return array_map(static function (array $contacts): array {
-            usort($contacts, static fn ($a, $b) => ($a['nom'] ?? $a['email']) <=> ($b['nom'] ?? $b['email']));
-            return array_values($contacts);
-        }, $groupes);
-    }
+        foreach ($groupes as $cle => $contacts) {
+            usort($contacts, static fn ($contactA, $contactB) => ($contactA['nom'] ?? $contactA['email']) <=> ($contactB['nom'] ?? $contactB['email']));
+            $groupes[$cle] = $contacts;
+        }
 
-    /**
-     * Lots dont au moins une soudure est rangée dans la boîte.
-     *
-     * @return Lot[]
-     */
-    public function findForBoite(Boite $boite): array
-    {
-        return $this->createQueryBuilder('l')
-            ->distinct()
-            ->join('l.campagne', 'c')
-            ->join('l.soudures', 's')
-            ->join('s.radiogramme', 'r')
-            ->where('r.boite = :numero')
-            ->andWhere('c.site = :site')
-            ->setParameter('numero', $boite->getNumero())
-            ->setParameter('site', $boite->getSite())
-            ->orderBy('l.dateRetourPrevue', 'ASC')
-            ->getQuery()
-            ->getResult();
+        return $groupes;
     }
 }

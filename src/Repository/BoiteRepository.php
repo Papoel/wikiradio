@@ -8,6 +8,8 @@ use App\Entity\Boite;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
+use App\Entity\CampagneSoudure;
+use App\Entity\Lot;
 
 /**
  * @extends ServiceEntityRepository<Boite>
@@ -22,7 +24,8 @@ class BoiteRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param list<string>|null $sites sites autorisés, null = tous
+     * @param array{numero?: string, site?: string, statut?: string} $criteria
+     * @param list<string>|null                                     $sites    sites autorisés, null = tous
      *
      * @return array{items: list<Boite>, total: int, page: int, pages: int}
      */
@@ -30,10 +33,9 @@ class BoiteRepository extends ServiceEntityRepository
     {
         $qb = $this->createQueryBuilder('b')->orderBy('b.numero', 'ASC');
         if ($sites !== null) {
-            if ($sites === []) {
-                $qb->andWhere('1 = 0');
-            } else {
-                $qb->andWhere('b.site IN (:sitesScope)')->setParameter('sitesScope', $sites);
+            $qb->andWhere($sites === [] ? '1 = 0' : 'b.site IN (:sitesScope)');
+            if ($sites !== []) {
+                $qb->setParameter('sitesScope', $sites);
             }
         }
 
@@ -52,8 +54,11 @@ class BoiteRepository extends ServiceEntityRepository
         $paginator = new Paginator($qb->getQuery());
         $total = count($paginator);
 
+        /** @var list<Boite> $items */
+        $items = iterator_to_array($paginator);
+
         return [
-            'items' => iterator_to_array($paginator),
+            'items' => $items,
             'total' => $total,
             'page' => $page,
             'pages' => max(1, (int) ceil($total / self::PER_PAGE)),
@@ -78,7 +83,7 @@ class BoiteRepository extends ServiceEntityRepository
         $sql .= ' ORDER BY site';
 
         return array_map(
-            'strval',
+            static fn (mixed $valeur): string => is_scalar($valeur) ? (string) $valeur : '',
             $this->getEntityManager()->getConnection()
                 ->executeQuery($sql, $sites ?? [])
                 ->fetchFirstColumn()
@@ -108,7 +113,7 @@ class BoiteRepository extends ServiceEntityRepository
      * Boîtes du registre qui contiennent les soudures données
      * (liaison logique radiogramme.boite et boites.numero).
      *
-     * @param iterable<\App\Entity\CampagneSoudure> $soudures
+     * @param iterable<CampagneSoudure> $soudures
      *
      * @return Boite[]
      */
@@ -136,7 +141,7 @@ class BoiteRepository extends ServiceEntityRepository
     /**
      * Parmi les boîtes de ces soudures, celles qui sont sorties.
      *
-     * @param iterable<\App\Entity\CampagneSoudure> $soudures
+     * @param iterable<CampagneSoudure> $soudures
      *
      * @return array<string, ?string> numéro de boîte => entreprise qui la détient
      */
@@ -157,14 +162,14 @@ class BoiteRepository extends ServiceEntityRepository
      *
      * @return Boite[]
      */
-    public function findForLot(\App\Entity\Lot $lot): array
+    public function findForLot(Lot $lot): array
     {
         $boites = [];
         foreach ($this->findForSoudures($lot->getCampagne()->getSite(), $lot->getSoudures()) as $boite) {
-            $boites[$boite->getId()] = $boite;
+            $boites[(int) $boite->getId()] = $boite;
         }
         foreach ($lot->getEmpruntsEnCours() as $emprunt) {
-            $boites[$emprunt->getBoite()->getId()] = $emprunt->getBoite();
+            $boites[(int) $emprunt->getBoite()->getId()] = $emprunt->getBoite();
         }
 
         return array_values($boites);

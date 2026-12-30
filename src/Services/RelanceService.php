@@ -13,6 +13,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\MailerInterface;
+use DateTimeImmutable;
 
 /**
  * Calendrier : demande de restitution à J-7, rappel à J, puis chaque semaine de retard.
@@ -34,8 +35,10 @@ class RelanceService
      * Envoie les relances dues et pas encore envoyées.
      *
      * @return list<string> une ligne par relance, pour le compte rendu
+     *
+     * @SuppressWarnings(PHPMD.BooleanArgumentFlag)
      */
-    public function envoyerDues(\DateTimeImmutable $jour, bool $simulation = false): array
+    public function envoyerDues(DateTimeImmutable $jour, bool $simulation = false): array
     {
         $lignes = [];
         foreach ($this->groupes() as $emprunts) {
@@ -71,9 +74,11 @@ class RelanceService
     /**
      * Tout ce qui est sorti : une ligne par lot, une par emprunt hors lot, la plus urgente d'abord.
      *
-     * @return list<array{lot: ?Lot, emprunts: non-empty-list<Emprunt>, echeance: \DateTimeImmutable, ecart: int, derniere: ?Relance, prochaine: \DateTimeImmutable, destinataires: list<string>}>
+     * @param list<string>|null $sites
+     *
+     * @return list<array{lot: ?Lot, emprunts: non-empty-list<Emprunt>, echeance: DateTimeImmutable, ecart: int, derniere: ?Relance, prochaine: DateTimeImmutable, destinataires: list<string>}>
      */
-    public function suivi(\DateTimeImmutable $jour, ?array $sites = null): array
+    public function suivi(DateTimeImmutable $jour, ?array $sites = null): array
     {
         $lignes = [];
         foreach ($this->groupes($sites) as $emprunts) {
@@ -89,17 +94,17 @@ class RelanceService
                 'destinataires' => $this->destinataires($emprunts),
             ];
         }
-        usort($lignes, static fn (array $a, array $b): int => $a['echeance'] <=> $b['echeance']);
+        usort($lignes, static fn (array $ligneA, array $ligneB): int => $ligneA["echeance"] <=> $ligneB["echeance"]);
 
         return $lignes;
     }
 
-    public function relancerLot(Lot $lot, \DateTimeImmutable $jour): ?Relance
+    public function relancerLot(Lot $lot, DateTimeImmutable $jour): ?Relance
     {
         return $this->relancer($lot->getEmpruntsEnCours(), $jour);
     }
 
-    public function relancerEmprunt(Emprunt $emprunt, \DateTimeImmutable $jour): ?Relance
+    public function relancerEmprunt(Emprunt $emprunt, DateTimeImmutable $jour): ?Relance
     {
         return $this->relancer($emprunt->isRetourne() ? [] : [$emprunt], $jour);
     }
@@ -107,7 +112,7 @@ class RelanceService
     /**
      * @param list<Emprunt> $emprunts
      */
-    private function relancer(array $emprunts, \DateTimeImmutable $jour): ?Relance
+    private function relancer(array $emprunts, DateTimeImmutable $jour): ?Relance
     {
         if ($emprunts === [] || $this->destinataires($emprunts) === []) {
             return null;
@@ -120,7 +125,7 @@ class RelanceService
     /**
      * Date du prochain envoi automatique d'un lot, null sans boîte sortie.
      */
-    public function prochaineRelance(Lot $lot, \DateTimeImmutable $jour): ?\DateTimeImmutable
+    public function prochaineRelance(Lot $lot, DateTimeImmutable $jour): ?DateTimeImmutable
     {
         $emprunts = $lot->getEmpruntsEnCours();
 
@@ -130,7 +135,7 @@ class RelanceService
     /**
      * @param non-empty-array<Emprunt> $emprunts
      */
-    private function prochaine(array $emprunts, \DateTimeImmutable $jour): \DateTimeImmutable
+    private function prochaine(array $emprunts, DateTimeImmutable $jour): DateTimeImmutable
     {
         $echeance = $this->echeance($emprunts);
         $etape = $this->etape($echeance, $jour);
@@ -177,12 +182,12 @@ class RelanceService
     /**
      * @param non-empty-array<Emprunt> $emprunts
      */
-    private function dejaEnvoyee(array $emprunts, \DateTimeImmutable $echeance, string $etape): bool
+    private function dejaEnvoyee(array $emprunts, DateTimeImmutable $echeance, string $etape): bool
     {
         return $this->relances->findOneBy($this->critere($emprunts) + ['echeance' => $echeance, 'etape' => $etape]) !== null;
     }
 
-    private function etape(\DateTimeImmutable $echeance, \DateTimeImmutable $jour): ?string
+    private function etape(DateTimeImmutable $echeance, DateTimeImmutable $jour): ?string
     {
         $ecart = $this->ecart($echeance, $jour);
 
@@ -194,7 +199,7 @@ class RelanceService
         };
     }
 
-    private function ecart(\DateTimeImmutable $echeance, \DateTimeImmutable $jour): int
+    private function ecart(DateTimeImmutable $echeance, DateTimeImmutable $jour): int
     {
         return (int) $echeance->setTime(0, 0)->diff($jour->setTime(0, 0))->format('%r%a');
     }
@@ -202,9 +207,9 @@ class RelanceService
     /**
      * @param non-empty-array<Emprunt> $emprunts
      */
-    private function echeance(array $emprunts): \DateTimeImmutable
+    private function echeance(array $emprunts): DateTimeImmutable
     {
-        return min(array_map(static fn (Emprunt $e): \DateTimeImmutable => $e->getDateRetourPrevue(), $emprunts));
+        return min(array_map(static fn (Emprunt $e): DateTimeImmutable => $e->getDateRetourPrevue(), $emprunts));
     }
 
     /**
@@ -226,7 +231,7 @@ class RelanceService
     /**
      * @param non-empty-array<Emprunt> $emprunts
      */
-    private function envoyer(array $emprunts, \DateTimeImmutable $jour, string $etape, bool $automatique): Relance
+    private function envoyer(array $emprunts, DateTimeImmutable $jour, string $etape, bool $automatique): Relance
     {
         $lot = $emprunts[0]->getLot();
         $campagne = $emprunts[0]->getCampagne();

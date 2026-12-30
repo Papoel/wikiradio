@@ -40,7 +40,11 @@ class ObservationRepository extends ServiceEntityRepository
             $qb->andWhere('o.statut = :statut')->setParameter('statut', $statut);
         }
 
-        return $qb->getQuery()->getResult();
+        /** @var list<Observation> $resultat */
+        $resultat = $qb->getQuery()
+            ->getResult();
+
+        return $resultat;
     }
 
     /**
@@ -82,8 +86,12 @@ class ObservationRepository extends ServiceEntityRepository
         }
 
         $compteurs = [Observation::STATUT_EN_ATTENTE => 0, Observation::STATUT_TRAITEE => 0];
-        foreach ($qb->getQuery()->getResult() as $r) {
-            $compteurs[$r['statut']] = (int) $r['n'];
+        /** @var list<array{statut: string, n: string|int}> $lignes */
+        $lignes = $qb->getQuery()->getResult();
+        foreach ($lignes as $r) {
+            if (isset($compteurs[$r['statut']])) {
+                $compteurs[$r['statut']] = (int) $r['n'];
+            }
         }
 
         return $compteurs;

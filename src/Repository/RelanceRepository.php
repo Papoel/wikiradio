@@ -25,12 +25,15 @@ class RelanceRepository extends ServiceEntityRepository
      */
     public function findForDestinataire(string $email): array
     {
-        return $this->createQueryBuilder('r')
+        /** @var list<Relance> $resultat */
+        $resultat = $this->createQueryBuilder('r')
             ->where('LOWER(r.destinataires) LIKE :email')
             ->setParameter('email', '%' . mb_strtolower($email) . '%')
             ->orderBy('r.sentAt', 'DESC')
             ->setMaxResults(50)
             ->getQuery()
             ->getResult();
+
+        return $resultat;
     }
 }

@@ -23,10 +23,13 @@ class MouvementRepository extends ServiceEntityRepository
      */
     public function findRecent(int $limit = 100): array
     {
-        return $this->createQueryBuilder('m')
+        /** @var list<Mouvement> $resultat */
+        $resultat = $this->createQueryBuilder('m')
             ->orderBy('m.createdAt', 'DESC')
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
+
+        return $resultat;
     }
 }

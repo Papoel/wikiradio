@@ -24,6 +24,7 @@ class BoiteSynchronizer
      */
     public function synchroniser(): array
     {
+        /** @var list<array{site: string, boite: string, traversee: ?string, armoire: ?string, etagere: ?string}> $rows */
         $rows = $this->entityManager->getConnection()->executeQuery(<<<SQL
             SELECT site, boite, traversee, armoire, etagere
             FROM (

@@ -8,6 +8,7 @@ use App\Entity\User;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Persistence\ObjectManager;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Override;
 
 class UserFixtures extends Fixture
 {
@@ -21,10 +22,12 @@ class UserFixtures extends Fixture
     ) {
     }
 
+    #[Override]
     public function load(ObjectManager $manager): void
     {
         foreach (self::USERS as [$email, $password, $roles, $sites, $nom]) {
-            $user = $manager->getRepository(User::class)->findOneBy(['email' => $email]) ?? new User();
+            $users = $manager->getRepository(User::class);
+            $user = $users->findOneBy(['email' => $email]) ?? new User();
             $user->setEmail($email)->setRoles($roles)->setSites($sites)->setNom($nom);
             $user->setPassword($this->passwordHasher->hashPassword($user, $password));
             $manager->persist($user);

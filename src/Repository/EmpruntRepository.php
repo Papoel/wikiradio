@@ -8,6 +8,10 @@ use App\Entity\Emprunt;
 use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
+use DateTimeImmutable;
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\QueryBuilder;
+use Doctrine\DBAL\ParameterType;
 
 /**
  * @extends ServiceEntityRepository<Emprunt>
@@ -32,11 +36,15 @@ class EmpruntRepository extends ServiceEntityRepository
         $qb = $this->createQueryBuilder('e')
             ->where('e.dateRetourEffective IS NULL')
             ->andWhere('e.dateRetourPrevue < :today')
-            ->setParameter('today', new \DateTimeImmutable('today'))
+            ->setParameter('today', new DateTimeImmutable('today'), Types::DATETIME_IMMUTABLE)
             ->orderBy('e.dateRetourPrevue', 'ASC');
         $this->limiterSites($qb, $sites, $responsable);
 
-        return $qb->getQuery()->getResult();
+        /** @var list<Emprunt> $resultat */
+        $resultat = $qb->getQuery()
+            ->getResult();
+
+        return $resultat;
     }
 
     /**
@@ -52,7 +60,11 @@ class EmpruntRepository extends ServiceEntityRepository
             ->orderBy('e.dateRetourPrevue', 'ASC');
         $this->limiterSites($qb, $sites, $responsable);
 
-        return $qb->getQuery()->getResult();
+        /** @var list<Emprunt> $resultat */
+        $resultat = $qb->getQuery()
+            ->getResult();
+
+        return $resultat;
     }
 
     /**
@@ -61,7 +73,7 @@ class EmpruntRepository extends ServiceEntityRepository
      *
      * @param list<string>|null $sites
      */
-    private function limiterSites(\Doctrine\ORM\QueryBuilder $qb, ?array $sites, ?User $responsable = null): void
+    private function limiterSites(QueryBuilder $qb, ?array $sites, ?User $responsable = null): void
     {
         if ($sites === null) {
             return;
@@ -76,18 +88,9 @@ class EmpruntRepository extends ServiceEntityRepository
         if ($responsable !== null) {
             $conditions[] = '(l.responsable = :responsable OR (l.responsable IS NULL AND LOWER(l.responsableEmail) = :responsableEmail))';
             $qb->leftJoin('e.lot', 'l')
-                ->setParameter('responsable', $responsable)
+                ->setParameter('responsable', $responsable->getId(), ParameterType::INTEGER)
                 ->setParameter('responsableEmail', mb_strtolower($responsable->getEmail()));
         }
         $qb->andWhere($conditions === [] ? '1 = 0' : '(' . implode(' OR ', $conditions) . ')');
-    }
-
-    public function countEnCours(): int
-    {
-        return (int) $this->createQueryBuilder('e')
-            ->select('COUNT(e.id)')
-            ->where('e.dateRetourEffective IS NULL')
-            ->getQuery()
-            ->getSingleScalarResult();
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use Doctrine\DBAL\Connection;
+use InvalidArgumentException;
 
 /**
  * Purges de la base réservées au super administrateur.
@@ -40,7 +41,7 @@ class PurgeService
      */
     public function sites(): array
     {
-        return array_map('strval', array_column($this->connection->executeQuery(
+        return array_map(static fn (mixed $valeur): string => is_scalar($valeur) ? (string) $valeur : '', array_column($this->connection->executeQuery(
             'SELECT DISTINCT site FROM radiogrammes UNION SELECT site FROM boites UNION SELECT site FROM campagnes ORDER BY 1'
         )->fetchAllAssociative(), 'site'));
     }
@@ -72,10 +73,11 @@ class PurgeService
     {
         $params = $site !== null ? ['site' => $site] : [];
         $resultat = [];
-        foreach ($this->etapes($action, $site, $adminId) as $etape) {
-            $nombre = $colonne === 'count'
-                ? (int) $this->connection->fetchOne($etape['count'], $params)
-                : (int) $this->connection->executeStatement($etape['sql'], $params);
+        foreach ($this->etapes($action, $adminId) as $etape) {
+            $valeur = $colonne === 'count'
+                ? $this->connection->fetchOne($etape['count'], $params)
+                : $this->connection->executeStatement($etape['sql'], $params);
+            $nombre = is_numeric($valeur) ? (int) $valeur : 0;
             $resultat[] = ['label' => $etape['label'], 'nombre' => $nombre];
         }
 
@@ -85,7 +87,7 @@ class PurgeService
     /**
      * @return list<array{label: string, count: string, sql: string}>
      */
-    private function etapes(string $action, ?string $site, int $adminId): array
+    private function etapes(string $action, int $adminId): array
     {
         return match ($action) {
             'site' => $this->etapesSite(),
@@ -93,7 +95,7 @@ class PurgeService
             'campagnes' => $this->etapesCampagnes(),
             'users' => $this->etapesUsers($adminId),
             'mouvements' => [$this->etape('Mouvements du journal', 'DELETE FROM mouvements')],
-            default => throw new \InvalidArgumentException("Action de purge inconnue : {$action}"),
+            default => throw new InvalidArgumentException("Action de purge inconnue : {$action}"),
         };
     }
 
@@ -284,7 +286,7 @@ class PurgeService
     {
         return [
             'label' => $label,
-            'count' => preg_replace('/^DELETE FROM/', 'SELECT COUNT(*) FROM', $delete),
+            'count' => preg_replace('/^DELETE FROM/', 'SELECT COUNT(*) FROM', $delete) ?? '',
             'sql' => $delete,
         ];
     }

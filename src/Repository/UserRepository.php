@@ -26,10 +26,14 @@ class UserRepository extends ServiceEntityRepository
      */
     public function findAdminsDuSite(string $site): array
     {
-        return $this->createQueryBuilder('u')
+        /** @var list<User> $resultat */
+        $resultat = $this->createQueryBuilder('u')
             ->andWhere('u.roles LIKE :role')->setParameter('role', '%"ROLE_ADMIN"%')
             ->andWhere('u.sites LIKE :site')->setParameter('site', '%"' . $site . '"%')
-            ->getQuery()->getResult();
+            ->getQuery()
+            ->getResult();
+
+        return $resultat;
     }
 
     /**
@@ -39,10 +43,14 @@ class UserRepository extends ServiceEntityRepository
      */
     public function findResponsables(): array
     {
-        return $this->createQueryBuilder('u')
+        /** @var list<User> $resultat */
+        $resultat = $this->createQueryBuilder('u')
             ->andWhere('u.roles LIKE :role')->setParameter('role', '%"ROLE_RESPONSABLE"%')
             ->orderBy('u.nom', 'ASC')
             ->addOrderBy('u.email', 'ASC')
-            ->getQuery()->getResult();
+            ->getQuery()
+            ->getResult();
+
+        return $resultat;
     }
 }
