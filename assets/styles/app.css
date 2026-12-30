@@ -400,3 +400,33 @@ a.chip-filtre.chip-actif { background: var(--color-primary); border-color: var(-
 .datas-details { margin-top: 1rem; }
 .datas-details > summary { cursor: pointer; font-weight: 600; }
 .datas-files { columns: 2; font-size: 0.85rem; margin-top: 0.5rem; }
+
+/* Loader trisecteur (formulaires data-attente) : écran façon négatoscope,
+   pales ambre sur carte bleu nuit, anneau pointillé contre-rotatif. */
+.loader-overlay {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(10, 18, 32, 0.55); backdrop-filter: blur(3px);
+    opacity: 0; transition: opacity 0.2s ease;
+}
+.loader-overlay[hidden] { display: none; }
+.loader-overlay.visible { opacity: 1; }
+.loader-card {
+    display: flex; flex-direction: column; align-items: center; gap: 1.1rem;
+    padding: 2rem 2.75rem; border-radius: var(--radius);
+    background: #0e1d33; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+.loader-trefoil { width: 88px; height: 88px; filter: drop-shadow(0 0 12px rgba(247, 183, 49, 0.35)); }
+.trefoil-pale { fill: #f7b731; }
+.trefoil-ring { fill: none; stroke: rgba(247, 183, 49, 0.25); stroke-width: 2; }
+.trefoil-dash {
+    fill: none; stroke: rgba(247, 183, 49, 0.4); stroke-width: 1.5; stroke-dasharray: 4 7;
+    transform-origin: 60px 60px; animation: trefoil-tourne 14s linear infinite reverse;
+}
+.trefoil-spin { transform-origin: 60px 60px; animation: trefoil-tourne 2.4s linear infinite; }
+.loader-message { margin: 0; font-size: 0.95rem; font-weight: 600; color: #b8c6dc; }
+@keyframes trefoil-tourne { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    .trefoil-spin, .trefoil-dash { animation: none; }
+    .loader-overlay { transition: none; }
+}

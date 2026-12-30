@@ -88,5 +88,22 @@
         <footer class="site-footer">
             <div class="container">WikiRadio — Gestion des archives de films radiographiques</div>
         </footer>
+
+        {# Indicateur d'attente des traitements longs (attribut data-attente sur les formulaires). #}
+        <div class="loader-overlay" data-loader role="status" aria-live="polite" hidden>
+            <div class="loader-card">
+                <svg class="loader-trefoil" viewBox="0 0 120 120" aria-hidden="true">
+                    <circle class="trefoil-ring" cx="60" cy="60" r="57"/>
+                    <circle class="trefoil-dash" cx="60" cy="60" r="49"/>
+                    <g class="trefoil-spin">
+                        <path id="trefoil-pale" class="trefoil-pale" d="M 34 14.97 A 52 52 0 0 1 86 14.97 L 72 39.22 A 24 24 0 0 0 48 39.22 Z"/>
+                        <use href="#trefoil-pale" transform="rotate(120 60 60)"/>
+                        <use href="#trefoil-pale" transform="rotate(240 60 60)"/>
+                        <circle class="trefoil-pale" cx="60" cy="60" r="11"/>
+                    </g>
+                </svg>
+                <p class="loader-message" data-loader-message>Traitement en cours…</p>
+            </div>
+        </div>
     </body>
 </html>

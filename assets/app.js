@@ -170,10 +170,18 @@ document.querySelectorAll('[data-depot]').forEach((zone) => {
     }));
 });
 
-// Traitements longs : signaler l'attente et empêcher le double envoi
+// Traitements longs : overlay trisecteur et blocage du double envoi.
+// L'événement submit ne part qu'après validation native : pas d'overlay
+// bloqué sur un formulaire invalide.
+const loader = document.querySelector('[data-loader]');
 document.addEventListener('submit', (event) => {
     const message = event.target.dataset.attente;
     if (!message || !event.submitter) return;
+    if (loader) {
+        loader.querySelector('[data-loader-message]').textContent = message;
+        loader.hidden = false;
+        requestAnimationFrame(() => loader.classList.add('visible'));
+    }
     const bouton = event.submitter;
     setTimeout(() => {
         event.target.querySelectorAll('button[type=submit]').forEach((b) => { b.disabled = true; });
