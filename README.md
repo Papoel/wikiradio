@@ -132,10 +132,12 @@ make before-commit                                # chaîne qualité → TODO-BE
 datas/                  # fichiers sources (gitignoré) : *.csv + TR*/ **/*.xls
 src/
 ├── Command/            # import, erreurs, boîtes, relances, utilisateurs
-├── Controller/         # Home, Radiogramme, Panier, Campagne, Lot, Boîte, Mouvement, Security
+├── Controller/         # actions HTTP seulement : auth, CSRF, DTO, service, redirect
+├── Dto/                # entrées de formulaires (CampagneInput, LotInput, SortieData, …)
 ├── Entity/             # Radiogramme, RadiogrammeError, User, Campagne, Lot, CampagneSoudure, Boite, Emprunt, Mouvement
-├── Repository/         # requêtes métier
-└── Services/           # ImportDataService, BasketService, AuditLogger
+├── Repository/         # requêtes métier (findOneByEmail via la blind index)
+├── Security/           # UserProvider (recherche par tag), voters
+└── Services/           # métier : EmpruntService, LotManager, AccesManager, pipeline Import/
 templates/              # Twig sur mesure (base + pages métier + gabarits PDF)
 ```
 
@@ -148,6 +150,31 @@ vendor/bin/pest -c phpunit.dist.xml
 
 Les tests recréent le schéma de la base `db_wikiradio_test`.
 
+## Sécurité : e-mails chiffrés
+
+La colonne `users.email` est chiffrée en base (`#[Encrypted]`, composant `symfony/key-management`, encore expérimental). La recherche par e-mail passe par la blind index `email_index` : un tag HMAC déterministe calculé par le listener du bundle à chaque flush. La recherche se fait via `UserRepository::findOneByEmail()` — jamais `findOneBy(['email' => ...])`, qui ne peut pas fonctionner sur un ciphertext à nonce aléatoire.
+
+Variables requises (`.env.local` en dev, variables réelles ou vault en prod) :
+
+```bash
+KMS_DSN="sodium://?keys[app-key]=<32 octets en base64>"   # master key : sodium+dir:///etc/kms, AWS KMS, Vault…
+KMS_INDEX_KEY="<data key wrappée>"                        # blind index user-email
+KMS_INDEX_KEY_ID="app-key"
+```
+
+Générer la master key et la data key de l'index :
+
+```bash
+php -r 'echo base64_encode(sodium_crypto_aead_xchacha20poly1305_ietf_keygen()), PHP_EOL;'
+bin/console key-management:generate-data-key app-key
+```
+
+Points d'attention :
+
+- la data key de l'index (`KMS_INDEX_KEY`) ne doit jamais changer : les tags existants deviendraient invalides ;
+- toute écriture sur `users` hors ORM laisse `email_index` vide et rend la ligne introuvable ;
+- l'unicité des e-mails est portée par `UNIQ_IDENTIFIER_EMAIL (email_index)`, pas par la colonne chiffrée.
+
 ## Points métier
 
 - **Lot** : sa date limite de retour est comprise entre le début et la fin de la campagne ; passée cette date, plus aucune sortie n'est possible
@@ -158,4 +185,4 @@ Les tests recréent le schéma de la base `db_wikiradio_test`.
 
 ## Licence
 
-Propriétaire — usage interne.
+Propriétaire — usage interne. Voir [LICENSE](LICENSE).
