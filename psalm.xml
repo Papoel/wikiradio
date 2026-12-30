@@ -1,0 +1,66 @@
+<?xml version="1.0"?>
+<psalm
+    errorLevel="8"
+    resolveFromConfigFile="true"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns="https://getpsalm.org/schema/config"
+    xsi:schemaLocation="https://getpsalm.org/schema/config vendor/vimeo/psalm/config.xsd"
+    findUnusedBaselineEntry="true"
+    findUnusedCode="true"
+>
+    <projectFiles>
+        <directory name="src" />
+        <ignoreFiles>
+            <directory name="vendor" />
+        </ignoreFiles>
+    </projectFiles>
+    <issueHandlers>
+        <!-- Doctrine et le conteneur lisent ces membres par réflexion. -->
+        <UnusedClass>
+            <errorLevel type="suppress">
+                <directory name="src/Command" />
+                <directory name="src/Controller" />
+                <directory name="src/DataFixtures" />
+                <directory name="src/Entity" />
+                <directory name="src/Repository" />
+                <file name="src/Kernel.php" />
+            </errorLevel>
+        </UnusedClass>
+        <PossiblyUnusedMethod>
+            <errorLevel type="suppress">
+                <directory name="src/Command" />
+                <directory name="src/Entity" />
+                <directory name="src/Repository" />
+            </errorLevel>
+        </PossiblyUnusedMethod>
+        <PossiblyUnusedMethod>
+            <errorLevel type="suppress">
+                <referencedMethod name="App\Controller\CampagneEmpruntsController::__construct" />
+                <referencedMethod name="App\Controller\CampagneSouduresController::__construct" />
+                <referencedMethod name="App\Controller\ImportErreursController::__construct" />
+                <referencedMethod name="App\Security\Voter\LotVoter::__construct" />
+                <referencedMethod name="App\Services\AccesManager::__construct" />
+                <referencedMethod name="App\Services\AuditLogger::__construct" />
+                <referencedMethod name="App\Services\EmpruntService::__construct" />
+                <referencedMethod name="App\Services\LotManager::__construct" />
+                <referencedMethod name="App\Services\BasketService::__construct" />
+                <referencedMethod name="App\Services\BoiteSynchronizer::__construct" />
+                <referencedMethod name="App\Services\Import\RadiogrammeEcriture::__construct" />
+                <referencedMethod name="App\Services\Import\RadiogrammeImporter::__construct" />
+                <referencedMethod name="App\Services\Import\RadiogrammeNormalizer::__construct" />
+                <referencedMethod name="App\Services\Import\SuiviErreursImport::__construct" />
+                <referencedMethod name="App\Services\ImportDataService::__construct" />
+                <referencedMethod name="App\Services\PurgeService::__construct" />
+                <referencedMethod name="App\Services\RelanceService::__construct" />
+                <referencedMethod name="App\Services\SiteScope::__construct" />
+                <referencedMethod name="App\Services\SortieMailer::__construct" />
+                <referencedMethod name="App\Services\StatsService::__construct" />
+            </errorLevel>
+        </PossiblyUnusedMethod>
+        <UnusedProperty>
+            <errorLevel type="suppress">
+                <directory name="src/Entity" />
+            </errorLevel>
+        </UnusedProperty>
+    </issueHandlers>
+</psalm>

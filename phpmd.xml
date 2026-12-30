@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<ruleset name="wikiradio"
+         xmlns="http://pmd.sf.net/ruleset/1.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://pmd.sf.net/ruleset/1.0.0 https://pmd.sf.net/ruleset_xml_schema.xsd">
+    <description>Règles PHPMD du projet : seuils ajustés au domaine, exceptions idiomatiques Symfony.</description>
+
+    <rule ref="rulesets/cleancode.xml">
+        <exclude name="StaticAccess" />
+    </rule>
+    <rule ref="rulesets/cleancode.xml/StaticAccess">
+        <properties>
+            <!-- Fabriques d'objets immuables et APIs tierces sans alternative injectable.
+                 Les DTO exposent des factories statiques (fromRequest, pourLot) par conception ;
+                 Champs centralise la lecture des lignes CSV (mixed → types stricts). -->
+            <property name="exceptions" value="DateTime,DateTimeImmutable,DateTimeZone,Normalizer,PhpOffice\PhpSpreadsheet\IOFactory,OpenSpout\Common\Entity\Cell,League\Csv\Writer,League\Csv\Reader,App\Dto\AccesUserInput,App\Dto\CampagneInput,App\Dto\LotInput,App\Dto\SortieData,App\Dto\SoudureInput,App\Services\Import\Champs,\App\Services\Import\Champs" />
+        </properties>
+    </rule>
+
+    <rule ref="rulesets/codesize.xml" />
+
+    <rule ref="rulesets/controversial.xml" />
+
+    <rule ref="rulesets/design.xml" />
+
+    <rule ref="rulesets/naming.xml">
+        <exclude name="ShortVariable" />
+        <exclude name="LongVariable" />
+    </rule>
+    <rule ref="rulesets/naming.xml/ShortVariable">
+        <properties>
+            <!-- id, entity manager, query builder, exception : conventions du code Symfony.
+                 pp, oi, rf : noms de colonnes du format source (sens inconnu).
+                 qr : QR code. -->
+            <property name="exceptions" value="id,em,qb,e,pp,oi,rf,qr" />
+        </properties>
+    </rule>
+    <rule ref="rulesets/naming.xml/LongVariable">
+        <properties>
+            <!-- Le domaine nomme des entités longues (radiogrammeErrorRepository = 25). -->
+            <property name="maximum" value="26" />
+        </properties>
+    </rule>
+
+    <rule ref="rulesets/unusedcode.xml" />
+</ruleset>

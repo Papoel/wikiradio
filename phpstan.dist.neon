@@ -1,0 +1,18 @@
+parameters:
+    ignoreErrors:
+        # @SuppressWarnings(PHPMD.*) n'est pas une valeur PHPDoc valide pour PHPStan
+        - identifier: phpDoc.parseError
+          paths:
+              - src/Services/RelanceService.php
+              - src/Services/Import/RadiogrammeImporter.php
+              - src/Controller/BoiteController.php
+              - src/Controller/CampagneController.php
+              - src/Controller/CampagneEmpruntsController.php
+              - src/Controller/LotController.php
+              - src/Controller/PanierController.php
+              - src/Controller/RelanceController.php
+              - src/Entity/Boite.php
+              - src/Entity/Radiogramme.php
+              - src/Entity/RadiogrammeError.php
+              - src/Dto/AccesUserInput.php
+              - src/Dto/SoudureInput.php

@@ -94,7 +94,7 @@ phpstan: ## Analyse statique du code avec PHPStan
 
 phpmd: ## Détecte les problèmes potentiels avec PHP Mess Detector
 	@echo "$(GREEN)Détection des problèmes potentiels avec PHP Mess Detector...$(NC)"
-	$(PHPQA_RUN) phpmd analyze src --format=text --ignore-violations-on-exit
+	$(PHPQA_RUN) phpmd analyze src --format=text --ruleset=phpmd.xml --ignore-violations-on-exit
 
 phpcpd: ## Détecte le code dupliqué avec PHP Copy/Paste Detector
 	@echo "$(GREEN)Détection du code dupliqué avec PHP Copy/Paste Detector...$(NC)"
@@ -164,7 +164,7 @@ before-commit: ## Exécute toutes les vérifications avant de commit
 		echo "$(YELLOW)Initialisation de Psalm...$(NC)"; \
 		$(PHPQA_RUN) psalm --init src 3; \
 	fi
-	@$(PHPQA_RUN) psalm --show-info=false > psalm-output.tmp 2>&1 || true
+	@$(PHPQA_RUN) psalm --show-info=false --monochrome > psalm-output.tmp 2>&1 || true
 	@if grep -q "ERROR" psalm-output.tmp; then \
 		echo "### Problèmes détectés par Psalm\n" >> TODO-BEFORE-COMMIT.md; \
 		grep -E "ERROR:" psalm-output.tmp | sed 's/^/- [ ] /' >> TODO-BEFORE-COMMIT.md; \
@@ -173,7 +173,7 @@ before-commit: ## Exécute toutes les vérifications avant de commit
 	@cat psalm-output.tmp
 	@rm psalm-output.tmp
 	@echo "$(YELLOW)Vérification des problèmes potentiels (PHPMD)...$(NC)"
-	@$(PHPQA_RUN) phpmd analyze src --format=text --ignore-violations-on-exit > phpmd-output.tmp 2>&1 || true
+	@$(PHPQA_RUN) phpmd analyze src --format=text --ruleset=phpmd.xml --ignore-violations-on-exit > phpmd-output.tmp 2>&1 || true
 	@if [ -s phpmd-output.tmp ]; then \
 		echo "### Problèmes détectés par PHPMD\n" >> TODO-BEFORE-COMMIT.md; \
 		grep "/project/src/" phpmd-output.tmp | sed -E 's|/project/src/([^:]+):([0-9]+)[[:space:]]+([^[:space:]]+)[[:space:]]+(.+)|- [ ] [**\1:\2**](src/\1#L\2): \3 - \4|' >> TODO-BEFORE-COMMIT.md; \
