@@ -8,12 +8,18 @@ use App\Repository\BoiteRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
+use DateTimeImmutable;
 
+/**
+ * @SuppressWarnings(PHPMD.UnusedPrivateField) accesseurs dans ChampsLocalisation, hydratation par réflexion
+ */
 #[ORM\Entity(repositoryClass: BoiteRepository::class)]
 #[ORM\Table(name: 'boites')]
 #[ORM\UniqueConstraint(name: 'UNIQ_BOITE_SITE', columns: ['site', 'numero'])]
 class Boite
 {
+    use ChampsLocalisation;
+
     public const string STATUT_DISPONIBLE = 'disponible';
     public const string STATUT_SORTIE = 'sortie';
 
@@ -25,6 +31,7 @@ class Boite
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
+    // @phpstan-ignore-next-line (hydraté par Doctrine)
     private ?int $id = null;
 
     #[ORM\Column(length: 50)]
@@ -46,7 +53,7 @@ class Boite
     private string $statut = self::STATUT_DISPONIBLE;
 
     #[ORM\Column]
-    private \DateTimeImmutable $createdAt;
+    private DateTimeImmutable $createdAt;
 
     /**
      * @var Collection<int, Emprunt>
@@ -58,7 +65,7 @@ class Boite
     public function __construct()
     {
         $this->emprunts = new ArrayCollection();
-        $this->createdAt = new \DateTimeImmutable();
+        $this->createdAt = new DateTimeImmutable();
     }
 
     public function getId(): ?int
@@ -90,42 +97,6 @@ class Boite
         return $this;
     }
 
-    public function getTraversee(): ?string
-    {
-        return $this->traversee;
-    }
-
-    public function setTraversee(?string $traversee): static
-    {
-        $this->traversee = $traversee;
-
-        return $this;
-    }
-
-    public function getArmoire(): ?string
-    {
-        return $this->armoire;
-    }
-
-    public function setArmoire(?string $armoire): static
-    {
-        $this->armoire = $armoire;
-
-        return $this;
-    }
-
-    public function getEtagere(): ?string
-    {
-        return $this->etagere;
-    }
-
-    public function setEtagere(?string $etagere): static
-    {
-        $this->etagere = $etagere;
-
-        return $this;
-    }
-
     public function getStatut(): string
     {
         return $this->statut;
@@ -143,7 +114,7 @@ class Boite
         return self::STATUT_LABELS[$this->statut] ?? $this->statut;
     }
 
-    public function getCreatedAt(): \DateTimeImmutable
+    public function getCreatedAt(): DateTimeImmutable
     {
         return $this->createdAt;
     }

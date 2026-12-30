@@ -23,6 +23,7 @@ class CampagneSoudure
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
+    // @phpstan-ignore-next-line (hydraté par Doctrine)
     private ?int $id = null;
 
     #[ORM\ManyToOne(inversedBy: 'soudures')]
@@ -48,8 +49,10 @@ class CampagneSoudure
         return $this->id;
     }
 
-    public function getCampagne(): ?Campagne
+    public function getCampagne(): Campagne
     {
+        assert($this->campagne !== null);
+
         return $this->campagne;
     }
 
@@ -60,8 +63,10 @@ class CampagneSoudure
         return $this;
     }
 
-    public function getRadiogramme(): ?Radiogramme
+    public function getRadiogramme(): Radiogramme
     {
+        assert($this->radiogramme !== null);
+
         return $this->radiogramme;
     }
 

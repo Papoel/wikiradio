@@ -7,6 +7,7 @@ namespace App\Entity;
 use App\Repository\EmpruntRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use DateTimeImmutable;
 
 #[ORM\Entity(repositoryClass: EmpruntRepository::class)]
 #[ORM\Table(name: 'emprunts')]
@@ -15,6 +16,7 @@ class Emprunt
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
+    // @phpstan-ignore-next-line (hydraté par Doctrine)
     private ?int $id = null;
 
     #[ORM\ManyToOne(inversedBy: 'emprunts')]
@@ -39,13 +41,13 @@ class Emprunt
     private ?string $emprunteurEmail = null;
 
     #[ORM\Column]
-    private \DateTimeImmutable $dateSortie;
+    private DateTimeImmutable $dateSortie;
 
     #[ORM\Column(type: Types::DATE_IMMUTABLE)]
-    private \DateTimeImmutable $dateRetourPrevue;
+    private DateTimeImmutable $dateRetourPrevue;
 
     #[ORM\Column(nullable: true)]
-    private ?\DateTimeImmutable $dateRetourEffective = null;
+    private ?DateTimeImmutable $dateRetourEffective = null;
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $commentaire = null;
@@ -55,7 +57,7 @@ class Emprunt
 
     public function __construct()
     {
-        $this->dateSortie = new \DateTimeImmutable();
+        $this->dateSortie = new DateTimeImmutable();
     }
 
     public function getId(): ?int
@@ -63,8 +65,10 @@ class Emprunt
         return $this->id;
     }
 
-    public function getBoite(): ?Boite
+    public function getBoite(): Boite
     {
+        assert($this->boite !== null);
+
         return $this->boite;
     }
 
@@ -123,36 +127,36 @@ class Emprunt
         return $this;
     }
 
-    public function getDateSortie(): \DateTimeImmutable
+    public function getDateSortie(): DateTimeImmutable
     {
         return $this->dateSortie;
     }
 
-    public function setDateSortie(\DateTimeImmutable $dateSortie): static
+    public function setDateSortie(DateTimeImmutable $dateSortie): static
     {
         $this->dateSortie = $dateSortie;
 
         return $this;
     }
 
-    public function getDateRetourPrevue(): \DateTimeImmutable
+    public function getDateRetourPrevue(): DateTimeImmutable
     {
         return $this->dateRetourPrevue;
     }
 
-    public function setDateRetourPrevue(\DateTimeImmutable $dateRetourPrevue): static
+    public function setDateRetourPrevue(DateTimeImmutable $dateRetourPrevue): static
     {
         $this->dateRetourPrevue = $dateRetourPrevue;
 
         return $this;
     }
 
-    public function getDateRetourEffective(): ?\DateTimeImmutable
+    public function getDateRetourEffective(): ?DateTimeImmutable
     {
         return $this->dateRetourEffective;
     }
 
-    public function setDateRetourEffective(?\DateTimeImmutable $dateRetourEffective): static
+    public function setDateRetourEffective(?DateTimeImmutable $dateRetourEffective): static
     {
         $this->dateRetourEffective = $dateRetourEffective;
 
@@ -190,7 +194,7 @@ class Emprunt
 
     public function isEnRetard(): bool
     {
-        return !$this->isRetourne() && $this->dateRetourPrevue < new \DateTimeImmutable('today');
+        return !$this->isRetourne() && $this->dateRetourPrevue < new DateTimeImmutable('today');
     }
 
     public function getStatutLabel(): string

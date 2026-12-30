@@ -7,6 +7,7 @@ namespace App\Entity;
 use App\Repository\MouvementRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use DateTimeImmutable;
 
 /**
  * Entrée du journal d'audit : qui a fait quoi, sur quel objet, quand.
@@ -38,6 +39,7 @@ class Mouvement
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
+    // @phpstan-ignore-next-line (hydraté par Doctrine)
     private ?int $id = null;
 
     #[ORM\Column(length: 40)]
@@ -56,15 +58,16 @@ class Mouvement
     #[ORM\Column(nullable: true)]
     private ?int $objetId = null;
 
+    /** @var array<string, mixed>|null */
     #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $details = null;
 
     #[ORM\Column]
-    private \DateTimeImmutable $createdAt;
+    private DateTimeImmutable $createdAt;
 
     public function __construct()
     {
-        $this->createdAt = new \DateTimeImmutable();
+        $this->createdAt = new DateTimeImmutable();
     }
 
     public function getId(): ?int
@@ -137,11 +140,13 @@ class Mouvement
         return $this;
     }
 
+    /** @return array<string, mixed>|null */
     public function getDetails(): ?array
     {
         return $this->details;
     }
 
+    /** @param array<string, mixed>|null $details */
     public function setDetails(?array $details): static
     {
         $this->details = $details;
@@ -149,7 +154,7 @@ class Mouvement
         return $this;
     }
 
-    public function getCreatedAt(): \DateTimeImmutable
+    public function getCreatedAt(): DateTimeImmutable
     {
         return $this->createdAt;
     }

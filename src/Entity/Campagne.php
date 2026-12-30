@@ -9,6 +9,7 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Validator\Constraints as Assert;
+use DateTimeImmutable;
 
 #[ORM\Entity(repositoryClass: CampagneRepository::class)]
 #[ORM\Table(name: 'campagnes')]
@@ -33,6 +34,7 @@ class Campagne
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
+    // @phpstan-ignore-next-line (hydraté par Doctrine)
     private ?int $id = null;
 
     #[ORM\Column(length: 180)]
@@ -47,13 +49,13 @@ class Campagne
     private string $statut = self::STATUT_BROUILLON;
 
     #[ORM\Column(nullable: true)]
-    private ?\DateTimeImmutable $dateDebut = null;
+    private ?DateTimeImmutable $dateDebut = null;
 
     #[ORM\Column(nullable: true)]
-    private ?\DateTimeImmutable $dateFin = null;
+    private ?DateTimeImmutable $dateFin = null;
 
     #[ORM\Column]
-    private \DateTimeImmutable $createdAt;
+    private DateTimeImmutable $createdAt;
 
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false)]
@@ -75,7 +77,7 @@ class Campagne
     {
         $this->soudures = new ArrayCollection();
         $this->lots = new ArrayCollection();
-        $this->createdAt = new \DateTimeImmutable();
+        $this->createdAt = new DateTimeImmutable();
     }
 
     public function getId(): ?int
@@ -119,24 +121,24 @@ class Campagne
         return $this;
     }
 
-    public function getDateDebut(): ?\DateTimeImmutable
+    public function getDateDebut(): ?DateTimeImmutable
     {
         return $this->dateDebut;
     }
 
-    public function setDateDebut(?\DateTimeImmutable $dateDebut): static
+    public function setDateDebut(?DateTimeImmutable $dateDebut): static
     {
         $this->dateDebut = $dateDebut;
 
         return $this;
     }
 
-    public function getDateFin(): ?\DateTimeImmutable
+    public function getDateFin(): ?DateTimeImmutable
     {
         return $this->dateFin;
     }
 
-    public function setDateFin(?\DateTimeImmutable $dateFin): static
+    public function setDateFin(?DateTimeImmutable $dateFin): static
     {
         $this->dateFin = $dateFin;
 
@@ -148,7 +150,7 @@ class Campagne
      */
     public function isEchue(): bool
     {
-        return $this->dateFin !== null && $this->dateFin < new \DateTimeImmutable('today');
+        return $this->dateFin !== null && $this->dateFin < new DateTimeImmutable('today');
     }
 
     public function getStatutLabel(): string
@@ -156,7 +158,7 @@ class Campagne
         return self::STATUT_LABELS[$this->statut] ?? $this->statut;
     }
 
-    public function getCreatedAt(): \DateTimeImmutable
+    public function getCreatedAt(): DateTimeImmutable
     {
         return $this->createdAt;
     }
@@ -235,7 +237,7 @@ class Campagne
 
     public function getSouduresSansLotCount(): int
     {
-        return $this->soudures->filter(static fn (CampagneSoudure $s): bool => $s->getLot() === null)->count();
+        return $this->soudures->filter(static fn (CampagneSoudure $soudure): bool => $soudure->getLot() === null)->count();
     }
 
     /**

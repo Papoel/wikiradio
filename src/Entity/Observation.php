@@ -7,6 +7,7 @@ namespace App\Entity;
 use App\Repository\ObservationRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use DateTimeImmutable;
 
 /**
  * Signalement déposé sur une boîte (soudure manquante, écart constaté...)
@@ -27,6 +28,7 @@ class Observation
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
+    // @phpstan-ignore-next-line (hydraté par Doctrine)
     private ?int $id = null;
 
     #[ORM\ManyToOne(targetEntity: Boite::class)]
@@ -44,10 +46,10 @@ class Observation
     private string $statut = self::STATUT_EN_ATTENTE;
 
     #[ORM\Column]
-    private \DateTimeImmutable $createdAt;
+    private DateTimeImmutable $createdAt;
 
     #[ORM\Column(nullable: true)]
-    private ?\DateTimeImmutable $traiteeLe = null;
+    private ?DateTimeImmutable $traiteeLe = null;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(nullable: true)]
@@ -58,7 +60,7 @@ class Observation
 
     public function __construct()
     {
-        $this->createdAt = new \DateTimeImmutable();
+        $this->createdAt = new DateTimeImmutable();
     }
 
     public function getId(): ?int
@@ -66,8 +68,10 @@ class Observation
         return $this->id;
     }
 
-    public function getBoite(): ?Boite
+    public function getBoite(): Boite
     {
+        assert($this->boite !== null);
+
         return $this->boite;
     }
 
@@ -119,12 +123,12 @@ class Observation
         return self::STATUT_LABELS[$this->statut] ?? $this->statut;
     }
 
-    public function getCreatedAt(): \DateTimeImmutable
+    public function getCreatedAt(): DateTimeImmutable
     {
         return $this->createdAt;
     }
 
-    public function getTraiteeLe(): ?\DateTimeImmutable
+    public function getTraiteeLe(): ?DateTimeImmutable
     {
         return $this->traiteeLe;
     }
@@ -147,7 +151,7 @@ class Observation
     public function marquerTraitee(User $par, ?string $reponse = null): static
     {
         $this->statut = self::STATUT_TRAITEE;
-        $this->traiteeLe = new \DateTimeImmutable();
+        $this->traiteeLe = new DateTimeImmutable();
         $this->traiteePar = $par;
         $this->reponse = $reponse !== null && trim($reponse) !== '' ? trim($reponse) : null;
 

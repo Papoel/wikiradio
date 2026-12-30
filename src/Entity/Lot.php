@@ -9,6 +9,7 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use DateTimeImmutable;
 
 /**
  * Périmètre d'une entreprise dans une campagne (marché identifié dans la LAE).
@@ -20,6 +21,7 @@ class Lot
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
+    // @phpstan-ignore-next-line (hydraté par Doctrine)
     private ?int $id = null;
 
     #[ORM\ManyToOne(inversedBy: 'lots')]
@@ -47,7 +49,7 @@ class Lot
 
     // Nullable pour les lots repris de campagnes sans date de fin.
     #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
-    private ?\DateTimeImmutable $dateRetourPrevue = null;
+    private ?DateTimeImmutable $dateRetourPrevue = null;
 
     /** @var Collection<int, CampagneSoudure> */
     #[ORM\OneToMany(targetEntity: CampagneSoudure::class, mappedBy: 'lot')]
@@ -75,8 +77,10 @@ class Lot
         return $this->id;
     }
 
-    public function getCampagne(): ?Campagne
+    public function getCampagne(): Campagne
     {
+        assert($this->campagne !== null);
+
         return $this->campagne;
     }
 
@@ -135,12 +139,12 @@ class Lot
         return $this;
     }
 
-    public function getDateRetourPrevue(): ?\DateTimeImmutable
+    public function getDateRetourPrevue(): ?DateTimeImmutable
     {
         return $this->dateRetourPrevue;
     }
 
-    public function setDateRetourPrevue(?\DateTimeImmutable $dateRetourPrevue): static
+    public function setDateRetourPrevue(?DateTimeImmutable $dateRetourPrevue): static
     {
         $this->dateRetourPrevue = $dateRetourPrevue;
 
@@ -149,7 +153,7 @@ class Lot
 
     public function isEchu(): bool
     {
-        return $this->dateRetourPrevue !== null && $this->dateRetourPrevue < new \DateTimeImmutable('today');
+        return $this->dateRetourPrevue !== null && $this->dateRetourPrevue < new DateTimeImmutable('today');
     }
 
     /** @return Collection<int, CampagneSoudure> */
@@ -161,7 +165,7 @@ class Lot
     /**
      * Date du dernier retour de la boîte pour ce lot, null si elle n'a pas été rendue.
      */
-    public function getDernierRetour(Boite $boite): ?\DateTimeImmutable
+    public function getDernierRetour(Boite $boite): ?DateTimeImmutable
     {
         $retours = [];
         foreach ($this->emprunts as $emprunt) {
@@ -187,7 +191,7 @@ class Lot
             $numeros[] = trim((string) $soudure->getRadiogramme()->getBoite());
         }
 
-        return array_values(array_unique(array_filter($numeros, static fn (string $n): bool => $n !== '')));
+        return array_values(array_unique(array_filter($numeros, static fn (string $numero): bool => $numero !== '')));
     }
 
     /** @return Collection<int, Emprunt> */
@@ -196,13 +200,13 @@ class Lot
         return $this->emprunts;
     }
 
-    /** @return Emprunt[] */
+    /** @return list<Emprunt> */
     public function getEmpruntsEnCours(): array
     {
         return array_values($this->emprunts->filter(static fn (Emprunt $e): bool => !$e->isRetourne())->toArray());
     }
 
-    /** @return Emprunt[] */
+    /** @return list<Emprunt> */
     public function getEmpruntsEnRetard(): array
     {
         return array_values(array_filter($this->getEmpruntsEnCours(), static fn (Emprunt $e): bool => $e->isEnRetard()));
