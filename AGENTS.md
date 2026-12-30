@@ -128,3 +128,8 @@ The application can tell what exists:
 
 - Run tests with `vendor/bin/pest -c phpunit.dist.xml`. `phpunit.xml` does not load `.env` and must not be used.
 - `phpunit.dist.xml` sets `SHELL_VERBOSITY=-1`, which hides the Pest report. Set the value to `0` in a temporary copy to read failures.
+- Do not create git commits. The user reviews the diff and commits manually.
+- Committed `.env` files hold placeholders or obviously fake values only (like
+  `$ecretf0rt3st`). Real keys go to `.env.local` or the secrets vault. When a
+  harmless high-entropy value must be committed (test wrapped keys), tag the
+  line with `# ggignore` so GitGuardian does not flag it.
