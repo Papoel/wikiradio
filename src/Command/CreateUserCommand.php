@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Command;
 
-use App\Entity\Lot;
 use App\Entity\User;
+use App\Repository\LotRepository;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -16,6 +16,7 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Override;
 
 #[AsCommand(
     name: 'app:create-user',
@@ -27,10 +28,12 @@ class CreateUserCommand extends Command
         private readonly EntityManagerInterface $entityManager,
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly UserRepository $userRepository,
+        private readonly LotRepository $lotRepository,
     ) {
         parent::__construct();
     }
 
+    #[Override]
     protected function configure(): void
     {
         $this
@@ -41,19 +44,20 @@ class CreateUserCommand extends Command
             ->addOption('nom', null, InputOption::VALUE_REQUIRED, 'Nom affiché dans les suivis et le journal');
     }
 
+    #[Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $style = new SymfonyStyle($input, $output);
         $style->title('Création d\'un utilisateur WikiRadio');
 
-        $email = (string) $input->getArgument('email');
+        $email = is_scalar($valeur = $input->getArgument('email')) ? (string) $valeur : '';
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $style->error("L'adresse email « {$email} » est invalide.");
             return Command::FAILURE;
         }
 
-        $password = $input->getOption('password') ?? $style->askHidden('Mot de passe');
-        if (empty($password) || mb_strlen($password) < 8) {
+        $password = is_scalar($valeur = $input->getOption('password') ?? $style->askHidden('Mot de passe')) ? (string) $valeur : '';
+        if (mb_strlen($password) < 8) {
             $style->error('Le mot de passe doit contenir au moins 8 caractères.');
             return Command::FAILURE;
         }
@@ -63,27 +67,47 @@ class CreateUserCommand extends Command
             return Command::FAILURE;
         }
 
-        $user = (new User())
-            ->setEmail($email)
-            ->setNom($input->getOption('nom'))
-            ->setRoles([(string) $input->getOption('role')])
-            ->setSites($input->getOption('site'))
-            ->setPassword($this->passwordHasher->hashPassword(new User(), $password));
-
+        $user = $this->creerUtilisateur($input, $email, $password);
         $this->entityManager->persist($user);
-        // Rattache les lots déclarés avec cet e-mail de responsable ;
-        // les sites de leurs campagnes rejoignent son périmètre de lecture.
-        $lots = $this->entityManager->getRepository(Lot::class)->findNonResolusPourEmail(mb_strtolower($email));
-        foreach ($lots as $lot) {
-            $lot->setResponsable($user);
-            if ($user->isResponsable()) {
-                $user->addSite($lot->getCampagne()->getSite());
-            }
-        }
+        $this->lierLots($user, $email);
         $this->entityManager->flush();
 
         $style->success("Utilisateur « {$email} » créé avec le rôle " . implode(', ', $user->getRoles()));
 
         return Command::SUCCESS;
+    }
+
+    private function creerUtilisateur(InputInterface $input, string $email, string $password): User
+    {
+        return (new User())
+            ->setEmail($email)
+            ->setNom($this->option($input, 'nom'))
+            ->setRoles([$this->option($input, 'role') ?? 'ROLE_USER'])
+            ->setSites(array_map(
+                static fn (mixed $valeur): string => is_scalar($valeur) ? (string) $valeur : '',
+                array_values((array) $input->getOption('site'))
+            ))
+            ->setPassword($this->passwordHasher->hashPassword(new User(), $password));
+    }
+
+    /**
+     * Rattache les lots déclarés avec cet e-mail de responsable ;
+     * les sites de leurs campagnes rejoignent son périmètre de lecture.
+     */
+    private function lierLots(User $user, string $email): void
+    {
+        foreach ($this->lotRepository->findNonResolusPourEmail(mb_strtolower($email)) as $lot) {
+            $lot->setResponsable($user);
+            if ($user->isResponsable()) {
+                $user->addSite($lot->getCampagne()->getSite());
+            }
+        }
+    }
+
+    private function option(InputInterface $input, string $nom): ?string
+    {
+        $valeur = $input->getOption($nom);
+
+        return is_scalar($valeur) ? (string) $valeur : null;
     }
 }

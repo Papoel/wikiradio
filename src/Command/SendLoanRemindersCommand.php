@@ -12,6 +12,8 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
+use Override;
+use DateTimeImmutable;
 
 #[AsCommand(
     name: 'app:send-loan-reminders',
@@ -25,21 +27,23 @@ class SendLoanRemindersCommand extends Command
         parent::__construct();
     }
 
+    #[Override]
     protected function configure(): void
     {
         $this->addOption('dry-run', null, InputOption::VALUE_NONE, 'Liste les relances dues sans les envoyer');
     }
 
+    #[Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $style = new SymfonyStyle($input, $output);
-        $lignes = $this->relances->envoyerDues(new \DateTimeImmutable('today'), (bool) $input->getOption('dry-run'));
+        $lignes = $this->relances->envoyerDues(new DateTimeImmutable('today'), (bool) $input->getOption('dry-run'));
 
         if ($lignes === []) {
             $style->success('Aucune relance à envoyer.');
-        } else {
-            $style->listing($lignes);
+            return Command::SUCCESS;
         }
+        $style->listing($lignes);
 
         return Command::SUCCESS;
     }

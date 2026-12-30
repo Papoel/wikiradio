@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Import;
 
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use SplFileObject;
 
 /**
  * Lit un fichier CSV ou Excel. La première ligne d'au moins trois cellules est l'en-tête,
@@ -20,8 +21,8 @@ class SpreadsheetReader
         $headers = null;
         $lines = [];
         foreach ($this->rows($path) as $number => $row) {
-            $row = array_map(static fn (mixed $v): string => is_scalar($v) ? trim((string) $v) : '', $row);
-            $filled = \count(array_filter($row, static fn (string $v): bool => $v !== ''));
+            $row = array_values(array_map(static fn (mixed $valeur): string => is_scalar($valeur) ? trim((string) $valeur) : '', $row));
+            $filled = \count(array_filter($row, static fn (string $valeur): bool => $valeur !== ''));
             if ($filled === 0 || ($headers === null && $filled < 3)) {
                 continue;
             }
@@ -41,7 +42,7 @@ class SpreadsheetReader
     private function rows(string $path): iterable
     {
         if (preg_match('/\.csv$/i', $path)) {
-            $file = new \SplFileObject($path);
+            $file = new SplFileObject($path);
             $first = (string) $file->fgets();
             // Excel en français exporte avec des points-virgules.
             $delimiter = substr_count($first, ';') > substr_count($first, ',') ? ';' : ',';
@@ -64,7 +65,7 @@ class SpreadsheetReader
         $reader->setReadDataOnly(true);
         $spreadsheet = $reader->load($path);
         foreach ($spreadsheet->getActiveSheet()->toArray(null, true, true, false) as $index => $row) {
-            yield $index + 1 => $row;
+            yield $index + 1 => array_values($row);
         }
         $spreadsheet->disconnectWorksheets();
     }

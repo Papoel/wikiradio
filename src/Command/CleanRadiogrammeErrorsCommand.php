@@ -11,6 +11,7 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Helper\Table;
+use Override;
 
 #[AsCommand(
     name: 'app:clean-radiogramme-errors',
@@ -24,6 +25,7 @@ class CleanRadiogrammeErrorsCommand extends Command
         parent::__construct();
     }
 
+    #[Override]
     protected function configure(): void
     {
         $this
@@ -55,51 +57,30 @@ class CleanRadiogrammeErrorsCommand extends Command
         ;
     }
 
+    #[Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $style = new SymfonyStyle($input, $output);
         $style->title('Nettoyage des radiogrammes en erreur');
 
-        // Récupérer les options
-        $resolvedOnly = $input->getOption('resolved-only');
-        $all = $input->getOption('all');
-        $dryRun = $input->getOption('dry-run');
-        $limit = (int) $input->getOption('limit');
-
-        if ($all && $resolvedOnly) {
-            $style->error('Les options --all et --resolved-only ne peuvent pas être utilisées ensemble.');
+        $options = $this->optionsDemandees($input, $style);
+        if ($options === null) {
             return Command::FAILURE;
         }
+        [$isResolved, $all, $dryRun, $limit] = $options;
 
-        // Déterminer le filtre à appliquer
-        $isResolved = $all ? null : true;
+        /** @var list<RadiogrammeError> $errors */
+        $errors = $this->creerQb($isResolved)
+            ->select('e')
+            ->orderBy('e.createdAt', 'DESC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
 
-        // Construire la requête pour récupérer les erreurs
-        $errorsQb = $this->entityManager->createQueryBuilder();
-        $errorsQb->select('e')
-            ->from('App\Entity\RadiogrammeError', 'e');
-
-        if ($isResolved !== null) {
-            $errorsQb->where('e.isResolved = :resolved')
-                ->setParameter('resolved', $isResolved);
-        }
-
-        $errorsQb->orderBy('e.createdAt', 'DESC')
-                ->setMaxResults($limit);
-
-        $errors = $errorsQb->getQuery()->getResult();
-
-        // Construire la requête pour compter le nombre total d'erreurs
-        $countQb = $this->entityManager->createQueryBuilder();
-        $countQb->select('COUNT(e.id)')
-            ->from('App\Entity\RadiogrammeError', 'e');
-
-        if ($isResolved !== null) {
-            $countQb->where('e.isResolved = :resolved')
-                ->setParameter('resolved', $isResolved);
-        }
-
-        $count = (int) $countQb->getQuery()->getSingleScalarResult();
+        $count = (int) $this->creerQb($isResolved)
+            ->select('COUNT(e.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
 
         if ($count === 0) {
             $style->warning('Aucune erreur à supprimer.');
@@ -107,7 +88,7 @@ class CleanRadiogrammeErrorsCommand extends Command
         }
 
         // Afficher un résumé des erreurs
-        $this->displayErrorsSummary($style, $errors, $count, $limit);
+        $this->displayErrorsSummary($style, $errors, $count);
 
         // En mode dry-run, on s'arrête ici
         if ($dryRun) {
@@ -127,17 +108,11 @@ class CleanRadiogrammeErrorsCommand extends Command
             return Command::SUCCESS;
         }
 
-        // Construire la requête de suppression
-        $deleteQb = $this->entityManager->createQueryBuilder();
-        $deleteQb->delete('App\Entity\RadiogrammeError', 'e');
-
-        if ($isResolved !== null) {
-            $deleteQb->where('e.isResolved = :resolved')
-                ->setParameter('resolved', $isResolved);
-        }
-
-        // Exécuter la requête
-        $deleted = $deleteQb->getQuery()->execute();
+        $supprime = $this->creerQb($isResolved)
+            ->delete('App\Entity\RadiogrammeError', 'e')
+            ->getQuery()
+            ->execute();
+        $deleted = is_int($supprime) ? $supprime : 0;
 
         $style->success(sprintf('%d erreur(s) ont été supprimée(s)', $deleted));
 
@@ -145,9 +120,47 @@ class CleanRadiogrammeErrorsCommand extends Command
     }
 
     /**
-     * Affiche un résumé des erreurs qui seront supprimées
+     * Lit les options et refuse la combinaison invalide.
+     *
+     * @return array{0: ?bool, 1: bool, 2: bool, 3: int}|null filtre « résolue », --all, --dry-run, --limit ; null si refusé
      */
-    private function displayErrorsSummary(SymfonyStyle $style, array $errors, int $totalCount, int $limit): void
+    private function optionsDemandees(InputInterface $input, SymfonyStyle $style): ?array
+    {
+        $resolvedOnly = (bool) $input->getOption('resolved-only');
+        $all = (bool) $input->getOption('all');
+        if ($all && $resolvedOnly) {
+            $style->error('Les options --all et --resolved-only ne peuvent pas être utilisées ensemble.');
+            return null;
+        }
+        $limiteSaisie = $input->getOption('limit');
+
+        return [
+            $all ? null : true,
+            $all,
+            (bool) $input->getOption('dry-run'),
+            is_numeric($limiteSaisie) ? (int) $limiteSaisie : 10,
+        ];
+    }
+
+    /** Base commune aux trois requêtes : même entité, même filtre « résolue ». */
+    private function creerQb(?bool $isResolved): \Doctrine\ORM\QueryBuilder
+    {
+        $qb = $this->entityManager->createQueryBuilder()
+            ->from('App\Entity\RadiogrammeError', 'e');
+        if ($isResolved !== null) {
+            $qb->where('e.isResolved = :resolved')
+                ->setParameter('resolved', $isResolved);
+        }
+
+        return $qb;
+    }
+
+    /**
+     * Affiche un résumé des erreurs qui seront supprimées
+     *
+     * @param list<RadiogrammeError> $errors
+     */
+    private function displayErrorsSummary(SymfonyStyle $style, array $errors, int $totalCount): void
     {
         $style->section(sprintf('Résumé des erreurs (%d au total)', $totalCount));
 
@@ -162,13 +175,12 @@ class CleanRadiogrammeErrorsCommand extends Command
 
         // Ajouter les lignes au tableau
         foreach ($errors as $error) {
-            /** @var RadiogrammeError $error */
             $table->addRow([
                 $error->getId(),
                 $error->getErrorType(),
                 $this->truncateText($error->getErrorMessage(), 50),
                 $this->formatRadiogrammeInfo($error),
-                $error->getUpdatedAt()->format('d/m/Y H:i'),
+                $error->getUpdatedAt()?->format('d/m/Y H:i') ?? '',
                 $error->isResolved() ? 'Oui' : 'Non',
             ]);
         }
@@ -190,13 +202,14 @@ class CleanRadiogrammeErrorsCommand extends Command
 
     /**
      * Affiche un résumé des types d'erreurs
+     *
+     * @param list<RadiogrammeError> $errors
      */
     private function displayErrorTypesSummary(SymfonyStyle $style, array $errors, int $totalCount): void
     {
         // Compter les erreurs par type
         $errorTypes = [];
         foreach ($errors as $error) {
-            /** @var RadiogrammeError $error */
             $type = $error->getErrorType();
             if (!isset($errorTypes[$type])) {
                 $errorTypes[$type] = 0;
