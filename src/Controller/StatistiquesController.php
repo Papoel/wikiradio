@@ -24,9 +24,13 @@ class StatistiquesController extends AbstractController
     {
         $parSite = $stats->parSite($scope->sites());
 
-        $totaux = ['radiogrammes' => 0, 'ips' => 0, 'qs' => 0, 'boites' => 0, 'sorties' => 0, 'emprunts' => 0, 'retards' => 0, 'campagnes_actives' => 0, 'erreurs' => 0, 'observations' => 0, 'observations_traitees' => 0];
+        $totaux = [
+            'radiogrammes' => 0, 'ips' => 0, 'qs' => 0, 'boites' => 0, 'sorties' => 0,
+            'emprunts' => 0, 'retards' => 0, 'campagnes_actives' => 0, 'erreurs' => 0,
+            'observations' => 0, 'observations_traitees' => 0,
+        ];
         foreach ($parSite as $ligne) {
-            foreach ($totaux as $clef => $total) {
+            foreach (array_keys($totaux) as $clef) {
                 $totaux[$clef] += $ligne[$clef];
             }
         }

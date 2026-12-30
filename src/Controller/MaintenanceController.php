@@ -73,7 +73,7 @@ class MaintenanceController extends AbstractController
             return $this->redirectToRoute('app_admin_base_index');
         }
 
-        $resultat = $purge->executer($action, $site, $user->getId());
+        $resultat = $purge->executer($action, $site, (int) $user->getId());
         $total = array_sum(array_column($resultat, 'nombre'));
         $cible = $site !== null ? "du site {$site}" : ($action === 'users' ? 'des utilisateurs' : 'du journal des mouvements');
         $audit->log('purge', "Purge {$cible} : {$total} ligne(s) supprimée(s) ou modifiée(s)");

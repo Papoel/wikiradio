@@ -19,7 +19,11 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsCsrfTokenValid;
+use DateTimeImmutable;
 
+/**
+ * @SuppressWarnings(PHPMD.CouplingBetweenObjects) couche de composition : orchestre les services du domaine
+ */
 #[Route('/relances', name: 'app_relance_')]
 class RelanceController extends AbstractController
 {
@@ -40,7 +44,7 @@ class RelanceController extends AbstractController
 
         // Un responsable suit ses lots même hors de ses sites : le suivi est
         // calculé sans périmètre puis réduit à ses lots par lignesPourResponsable.
-        $lignes = $this->relances->suivi(new \DateTimeImmutable('today'), $estResponsable ? null : $sites);
+        $lignes = $this->relances->suivi(new DateTimeImmutable('today'), $estResponsable ? null : $sites);
         $lotsSansSortie = array_values(array_filter(
             $lots->findBy([], ['dateRetourPrevue' => 'ASC']),
             fn (Lot $lot): bool => $lot->getEmpruntsEnCours() === []
@@ -50,10 +54,10 @@ class RelanceController extends AbstractController
         // Un responsable ne voit que le suivi et l'historique de ses lots.
         if ($estResponsable) {
             $lignes = $this->lignesPourResponsable($lignes, $user);
-            $historique = $repository->findForDestinataire($user->getEmail());
-        } else {
-            $historique = $repository->findBy([], ['sentAt' => 'DESC'], 50);
         }
+        $historique = $estResponsable
+            ? $repository->findForDestinataire($user->getEmail())
+            : $repository->findBy([], ['sentAt' => 'DESC'], 50);
 
         return $this->render('relance/index.html.twig', [
             'lignes' => $lignes,
@@ -68,7 +72,7 @@ class RelanceController extends AbstractController
     {
         $this->denyAccessUnlessGranted('ROLE_ADMIN');
         $this->scope->verifier($lot->getCampagne()->getSite());
-        $relance = $lot->getResponsableEmail() === null ? null : $this->relances->relancerLot($lot, new \DateTimeImmutable('today'));
+        $relance = $lot->getResponsableEmail() === null ? null : $this->relances->relancerLot($lot, new DateTimeImmutable('today'));
         $this->confirmer($relance, $lot);
 
         return match ($request->request->getString('retour')) {
@@ -83,12 +87,9 @@ class RelanceController extends AbstractController
     public function emprunt(Emprunt $emprunt): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ADMIN');
-        $site = $emprunt->getBoite()?->getSite() ?? $emprunt->getCampagne()?->getSite();
-        if ($site !== null) {
-            $this->scope->verifier($site);
-        }
+        $this->scope->verifier($emprunt->getBoite()->getSite());
 
-        $this->confirmer($this->relances->relancerEmprunt($emprunt, new \DateTimeImmutable('today')), $emprunt->getBoite());
+        $this->confirmer($this->relances->relancerEmprunt($emprunt, new DateTimeImmutable('today')), $emprunt->getBoite());
 
         return $this->redirectToRoute('app_relance_index');
     }

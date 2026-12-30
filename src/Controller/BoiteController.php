@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Dto\SortieData;
+use App\Dto\SoudureInput;
 use App\Entity\Boite;
 use App\Entity\CampagneSoudure;
-use App\Entity\Emprunt;
+use App\Entity\Lot;
 use App\Entity\Radiogramme;
 use App\Entity\User;
 use App\Repository\BoiteRepository;
 use App\Repository\LotRepository;
 use App\Repository\RadiogrammeRepository;
+use App\Services\EmpruntService;
 use App\Services\SiteScope;
 use App\Services\SortieMailer;
 use Doctrine\ORM\EntityManagerInterface;
@@ -20,18 +23,29 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
+use Symfony\Component\Security\Http\Attribute\IsCsrfTokenValid;
+use App\Services\AuditLogger;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Dompdf\Dompdf;
+use App\Entity\Observation;
+use DateTimeImmutable;
 
+/**
+ * @SuppressWarnings(PHPMD.CouplingBetweenObjects) couche de composition : orchestre les services du domaine
+ */
 #[Route('/boites', name: 'app_boite_')]
 class BoiteController extends AbstractController
 {
+    use ChecksCsrf;
+
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly CsrfTokenManagerInterface $csrf,
-        private readonly \App\Services\AuditLogger $audit,
+        private readonly AuditLogger $audit,
         private readonly SiteScope $scope,
         private readonly SortieMailer $sortieMailer,
+        private readonly EmpruntService $emprunts,
     ) {
     }
 
@@ -40,7 +54,7 @@ class BoiteController extends AbstractController
     {
         $criteria = array_filter(
             $request->query->all(),
-            static fn ($v): bool => is_string($v) && $v !== ''
+            static fn ($valeur): bool => is_string($valeur) && $valeur !== ''
         );
         $sites = $this->scope->sites();
 
@@ -59,7 +73,7 @@ class BoiteController extends AbstractController
     {
         $criteria = array_filter(
             $request->query->all(),
-            static fn ($v): bool => is_string($v) && $v !== ''
+            static fn ($valeur): bool => is_string($valeur) && $valeur !== ''
         );
 
         $boites = array_values(array_filter(
@@ -73,7 +87,7 @@ class BoiteController extends AbstractController
 
         $labels = [];
         foreach ($boites as $boite) {
-            $url = $this->generateUrl('app_boite_show', ['id' => $boite->getId()], \Symfony\Component\Routing\Generator\UrlGeneratorInterface::ABSOLUTE_URL);
+            $url = $this->generateUrl('app_boite_show', ['id' => $boite->getId()], UrlGeneratorInterface::ABSOLUTE_URL);
             $qr = $qrBuilder->build(data: $url, size: 160, margin: 4);
             $labels[] = [
                 'boite' => $boite,
@@ -83,7 +97,7 @@ class BoiteController extends AbstractController
 
         $html = $this->renderView('boite/etiquettes.html.twig', ['labels' => $labels]);
 
-        $dompdf = new \Dompdf\Dompdf();
+        $dompdf = new Dompdf();
         $dompdf->setPaper('A4', 'portrait');
         $dompdf->loadHtml($html, 'UTF-8');
         $dompdf->render();
@@ -109,7 +123,7 @@ class BoiteController extends AbstractController
             'boite' => $boite,
             'soudures' => $soudures,
             'lots' => $lotRepository->findForSite($boite->getSite()),
-            'observations' => $this->entityManager->getRepository(\App\Entity\Observation::class)
+            'observations' => $this->entityManager->getRepository(Observation::class)
                 ->findBy(['boite' => $boite], ['createdAt' => 'DESC']),
         ]);
     }
@@ -133,10 +147,10 @@ class BoiteController extends AbstractController
 
         if ($request->isMethod('POST')) {
             $this->checkCsrf($request, 'soudure_form');
-            $erreur = $this->hydrateSoudure($radiogramme, $request);
-            if ($erreur !== null) {
-                $this->addFlash('error', $erreur);
-            } else {
+            $input = SoudureInput::fromRequest($request);
+            $erreur = $input->erreur();
+            if ($erreur === null) {
+                $input->appliquer($radiogramme);
                 $this->entityManager->persist($radiogramme);
                 $this->audit->log(
                     'soudure_creee',
@@ -149,6 +163,7 @@ class BoiteController extends AbstractController
 
                 return $this->redirectToRoute('app_boite_show', ['id' => $boite->getId()]);
             }
+            $this->addFlash('error', $erreur);
         }
 
         return $this->render('boite/soudure_form.html.twig', [
@@ -171,10 +186,10 @@ class BoiteController extends AbstractController
 
         if ($request->isMethod('POST')) {
             $this->checkCsrf($request, 'soudure_form');
-            $erreur = $this->hydrateSoudure($radiogramme, $request);
-            if ($erreur !== null) {
-                $this->addFlash('error', $erreur);
-            } else {
+            $input = SoudureInput::fromRequest($request);
+            $erreur = $input->erreur();
+            if ($erreur === null) {
+                $input->appliquer($radiogramme);
                 $this->audit->log(
                     'soudure_modifiee',
                     "Soudure {$radiogramme->getSysteme()} {$radiogramme->getRepere()} modifiée (boîte {$boite->getNumero()})",
@@ -186,6 +201,7 @@ class BoiteController extends AbstractController
 
                 return $this->redirectToRoute('app_boite_show', ['id' => $boite->getId()]);
             }
+            $this->addFlash('error', $erreur);
         }
 
         return $this->render('boite/soudure_form.html.twig', [
@@ -200,24 +216,24 @@ class BoiteController extends AbstractController
      * à une campagne : il faut d'abord la retirer de la campagne.
      */
     #[Route('/{id}/soudures/{soudureId}/supprimer', name: 'soudure_delete', requirements: ['id' => '\d+', 'soudureId' => '\d+'], methods: ['POST'])]
-    public function soudureDelete(Boite $boite, int $soudureId, Request $request, RadiogrammeRepository $radiogrammeRepository): Response
+    public function soudureDelete(Boite $boite, int $soudureId, RadiogrammeRepository $radiogrammeRepository): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ADMIN');
-        $this->checkCsrf($request, 'soudure_delete');
         $this->scope->verifier($boite->getSite());
 
         $radiogramme = $this->soudureDe($boite, $soudureId, $radiogrammeRepository);
 
         $soudureCampagne = $this->entityManager->getRepository(CampagneSoudure::class)
             ->findOneBy(['radiogramme' => $radiogramme]);
-        if ($soudureCampagne !== null) {
-            $this->addFlash('error', "Cette soudure est rattachée à la campagne « {$soudureCampagne->getCampagne()->getNom()} » : retirez-la d'abord de la campagne.");
-        } else {
+        if ($soudureCampagne === null) {
             $repere = $radiogramme->getRepere();
             $this->entityManager->remove($radiogramme);
             $this->audit->log('soudure_supprimee', "Soudure {$repere} supprimée de la boîte {$boite->getNumero()}", $boite);
             $this->entityManager->flush();
             $this->addFlash('success', "Soudure « {$repere} » supprimée.");
+        }
+        if ($soudureCampagne !== null) {
+            $this->addFlash('error', "Cette soudure est rattachée à la campagne « {$soudureCampagne->getCampagne()->getNom()} » : retirez-la d'abord de la campagne.");
         }
 
         return $this->redirectToRoute('app_boite_show', ['id' => $boite->getId()]);
@@ -227,10 +243,10 @@ class BoiteController extends AbstractController
      * QR code pointant vers la fiche boîte (scan → sortie/retour).
      */
     #[Route('/{id}/qr.png', name: 'qr', requirements: ['id' => '\d+'], methods: ['GET'])]
-    public function qr(Boite $boite, BuilderInterface $qrBuilder): Response
+    public function qrCode(Boite $boite, BuilderInterface $qrBuilder): Response
     {
         $this->scope->verifier($boite->getSite());
-        $url = $this->generateUrl('app_boite_show', ['id' => $boite->getId()], \Symfony\Component\Routing\Generator\UrlGeneratorInterface::ABSOLUTE_URL);
+        $url = $this->generateUrl('app_boite_show', ['id' => $boite->getId()], UrlGeneratorInterface::ABSOLUTE_URL);
         $result = $qrBuilder->build(
             data: $url,
             size: 300,
@@ -240,12 +256,12 @@ class BoiteController extends AbstractController
         return new Response($result->getString(), Response::HTTP_OK, ['Content-Type' => $result->getMimeType()]);
     }
 
+    #[IsCsrfTokenValid('boite_sortir', tokenKey: '_csrf_token')]
     #[Route('/{id}/sortir', name: 'sortir', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function sortir(Boite $boite, Request $request, LotRepository $lotRepository): Response
     {
         // Sortir une boîte est réservé aux admins de site.
         $this->denyAccessUnlessGranted('ROLE_ADMIN');
-        $this->checkCsrf($request, 'boite_sortir');
         $this->scope->verifier($boite->getSite());
 
         if ($boite->getStatut() === Boite::STATUT_SORTIE) {
@@ -253,64 +269,35 @@ class BoiteController extends AbstractController
             return $this->redirectToRoute('app_boite_show', ['id' => $boite->getId()]);
         }
 
-        $lotId = (int) $request->request->getString('lot_id');
-        $lot = null;
-        foreach ($lotRepository->findForSite($boite->getSite()) as $candidat) {
-            if ($candidat->getId() === $lotId) {
-                $lot = $candidat;
-            }
+        $lot = $this->lotSelectionne($lotRepository, $boite->getSite(), (int) $request->request->getString('lot_id'));
+        $sortie = SortieData::fromRequest($request, $lot);
+
+        if ($sortie === null) {
+            $this->addFlash('error', 'Emprunteur et date de retour prévue sont obligatoires.');
+            return $this->redirectToRoute('app_boite_show', ['id' => $boite->getId()]);
         }
-
-        $emprunteur = trim($request->request->getString('emprunteur')) ?: ($lot?->getResponsableNom() ?? $lot?->getEntreprise());
-        $saisie = trim($request->request->getString('date_retour_prevue'));
-        $retour = $saisie !== '' ? new \DateTimeImmutable($saisie) : $lot?->getDateRetourPrevue();
-
-        $erreur = match (true) {
-            $emprunteur === null, $retour === null => 'Emprunteur et date de retour prévue sont obligatoires.',
-            $lot?->isEchu() === true => 'La date limite de retour de ce lot est dépassée.',
-            $lot?->getDateRetourPrevue() !== null && $retour > $lot->getDateRetourPrevue() => 'Le retour prévu dépasse la date limite du lot (' . $lot->getDateRetourPrevue()->format('d/m/Y') . ').',
-            default => null,
-        };
+        $erreur = $this->erreurSortie($sortie, $lot);
         if ($erreur !== null) {
             $this->addFlash('error', $erreur);
             return $this->redirectToRoute('app_boite_show', ['id' => $boite->getId()]);
         }
 
-        $emprunt = (new Emprunt())
-            ->setBoite($boite)
-            ->setLot($lot)
-            ->setCampagne($lot?->getCampagne())
-            ->setEmprunteur($emprunteur)
-            ->setEntreprise(trim($request->request->getString('entreprise')) ?: $lot?->getEntreprise())
-            ->setEmprunteurEmail(trim($request->request->getString('emprunteur_email')) ?: $lot?->getResponsableEmail())
-            ->setDateRetourPrevue($retour)
-            ->setCommentaire(trim($request->request->getString('commentaire')) ?: null)
-            ->setCreatedBy($this->getUser());
-
-        $boite->setStatut(Boite::STATUT_SORTIE);
-
-        $this->entityManager->persist($emprunt);
-        $this->audit->log(
-            'emprunt_sortie',
-            "Boîte {$boite->getNumero()} sortie pour {$emprunteur}" . ($emprunt->getEntreprise() ? " ({$emprunt->getEntreprise()})" : ''),
-            $boite,
-            ['retour_prevu' => $retour->format('Y-m-d')]
-        );
+        $emprunt = $this->emprunts->sortir($boite, $sortie, $this->getUser());
         $this->entityManager->flush();
 
-        if ($lot !== null) {
-            $this->sortieMailer->envoyer($lot, [$emprunt], $retour);
+        if ($lot !== null && $emprunt !== null) {
+            $this->sortieMailer->envoyer($lot, [$emprunt], $sortie->dateRetourPrevue);
         }
 
-        $this->addFlash('success', "Boîte {$boite->getNumero()} sortie pour {$emprunteur}.");
+        $this->addFlash('success', "Boîte {$boite->getNumero()} sortie pour {$sortie->emprunteur}.");
 
         return $this->redirectToRoute('app_boite_show', ['id' => $boite->getId()]);
     }
 
+    #[IsCsrfTokenValid('boite_retourner', tokenKey: '_csrf_token')]
     #[Route('/{id}/retourner', name: 'retourner', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function retourner(Boite $boite, Request $request): Response
     {
-        $this->checkCsrf($request, 'boite_retourner');
         $this->verifierAcces($boite);
 
         $emprunt = $boite->getEmpruntEnCours();
@@ -322,15 +309,14 @@ class BoiteController extends AbstractController
             throw $this->createAccessDeniedException('Seuls les admins de site et le responsable du lot peuvent marquer la boîte retournée.');
         }
 
-        if ($emprunt === null) {
-            $this->addFlash('warning', "Aucun emprunt en cours pour la boîte {$boite->getNumero()}.");
-        } else {
+        if ($emprunt !== null) {
             $saisie = trim($request->request->getString('date'));
-            $emprunt->setDateRetourEffective($saisie !== '' ? new \DateTimeImmutable($saisie) : new \DateTimeImmutable());
-            $boite->setStatut(Boite::STATUT_DISPONIBLE);
-            $this->audit->log('emprunt_retour', "Boîte {$boite->getNumero()} retournée par {$emprunt->getEmprunteur()}", $boite);
+            $this->emprunts->retourner($boite, $saisie !== '' ? new DateTimeImmutable($saisie) : new DateTimeImmutable());
             $this->entityManager->flush();
             $this->addFlash('success', "Boîte {$boite->getNumero()} marquée comme retournée.");
+        }
+        if ($emprunt === null) {
+            $this->addFlash('warning', "Aucun emprunt en cours pour la boîte {$boite->getNumero()}.");
         }
 
         return $this->redirectToRoute('app_boite_show', ['id' => $boite->getId()]);
@@ -353,71 +339,36 @@ class BoiteController extends AbstractController
      * Remplit la soudure depuis le formulaire. Renvoie un message d'erreur
      * ou null si les données sont valides.
      */
-    private function hydrateSoudure(Radiogramme $r, Request $request): ?string
-    {
-        $texte = static function (string $cle, int $max) use ($request): ?string {
-            $v = trim($request->request->getString($cle));
-
-            return $v === '' ? null : mb_substr($v, 0, $max);
-        };
-
-        $tranche = trim($request->request->getString('tranche'));
-        $systeme = $texte('systeme', 12);
-        $repere = $texte('repere', 64);
-        $traversee = $texte('traversee', 20);
-        $boite = $texte('boite', 20);
-        $titulaire = $texte('titulaire', 255);
-
-        if (!ctype_digit($tranche) || $systeme === null || $repere === null || $traversee === null || $boite === null || $titulaire === null) {
-            return 'Tranche, système, repère, travée, boîte et titulaire sont obligatoires.';
-        }
-
-        $date = null;
-        $saisieDate = trim($request->request->getString('date'));
-        if ($saisieDate !== '') {
-            $date = \DateTime::createFromFormat('!Y-m', $saisieDate) ?: null;
-            if ($date === null) {
-                return 'La date doit être au format AAAA-MM.';
-            }
-        }
-
-        $r->setTranche((int) $tranche)
-            ->setSysteme($systeme)
-            ->setLigne($texte('ligne', 255))
-            ->setBigramme($texte('bigramme', 2))
-            ->setPp($texte('pp', 3))
-            ->setIso($texte('iso', 32))
-            ->setRepere($repere)
-            ->setVisite($texte('visite', 16))
-            ->setTraversee($traversee)
-            ->setArmoire($texte('armoire', 5))
-            ->setEtagere($texte('etagere', 5))
-            ->setBoite($boite)
-            ->setOi($texte('oi', 20))
-            ->setDate($date)
-            ->setRf($texte('rf', 255))
-            ->setCpp($texte('cpp', 255))
-            ->setCsp($texte('csp', 255))
-            ->setCommande($texte('commande', 255))
-            ->setTitulaire($titulaire)
-            ->setObservation($texte('observation', 2000))
-            ->setIsIps($request->request->getBoolean('is_ips'))
-            ->setIsQs($request->request->getBoolean('is_qs'));
-
-        return null;
-    }
-
-    private function checkCsrf(Request $request, string $id): void
-    {
-        if (!$this->csrf->isTokenValid(new CsrfToken($id, (string) $request->request->get('_csrf_token')))) {
-            throw $this->createAccessDeniedException('Jeton CSRF invalide.');
-        }
-    }
-
     /**
      * Lecture de la fiche : périmètre de sites, ou responsable du lot qui
      * détient la boîte (un lot peut être lié à son compte hors de ses sites).
      */
+    /** Le lot du site choisi dans le formulaire de sortie. */
+    private function lotSelectionne(LotRepository $lotRepository, string $site, int $lotId): ?Lot
+    {
+        foreach ($lotRepository->findForSite($site) as $candidat) {
+            if ($candidat->getId() === $lotId) {
+                return $candidat;
+            }
+        }
+
+        return null;
+    }
+
+    /** Contraintes métier de la sortie ; renvoie le message d'erreur ou null. */
+    private function erreurSortie(SortieData $sortie, ?Lot $lot): ?string
+    {
+        if ($lot?->isEchu() === true) {
+            return 'La date limite de retour de ce lot est dépassée.';
+        }
+        $limite = $lot?->getDateRetourPrevue();
+        if ($limite !== null && $sortie->dateRetourPrevue > $limite) {
+            return 'Le retour prévu dépasse la date limite du lot (' . $limite->format('d/m/Y') . ').';
+        }
+
+        return null;
+    }
+
     private function verifierAcces(Boite $boite): void
     {
         if ($this->scope->autorise($boite->getSite())) {

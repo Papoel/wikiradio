@@ -13,16 +13,15 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Security\Http\Attribute\IsCsrfTokenValid;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Csrf\CsrfToken;
-use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
+use App\Entity\Boite;
 
 #[Route('/observations', name: 'app_observation_')]
 class ObservationController extends AbstractController
 {
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
-        private readonly CsrfTokenManagerInterface $csrf,
         private readonly AuditLogger $audit,
         private readonly SiteScope $scope,
     ) {
@@ -47,10 +46,10 @@ class ObservationController extends AbstractController
     /**
      * Dépôt d'un signalement sur une boîte : tous les rôles du site.
      */
+    #[IsCsrfTokenValid('observation_new', tokenKey: '_csrf_token')]
     #[Route('/boites/{id}/nouvelle', name: 'new', requirements: ['id' => '\d+'], methods: ['POST'])]
-    public function new(\App\Entity\Boite $boite, Request $request): Response
+    public function new(Boite $boite, Request $request): Response
     {
-        $this->checkCsrf($request, 'observation_new');
         // Périmètre de sites, ou responsable du lot qui détient la boîte.
         $emprunt = $boite->getEmpruntEnCours();
         $user = $this->getUser();
@@ -83,11 +82,11 @@ class ObservationController extends AbstractController
     /**
      * Marque le signalement traité (les données de la boîte ont été corrigées).
      */
+    #[IsCsrfTokenValid('observation_traiter', tokenKey: '_csrf_token')]
     #[Route('/{id}/traiter', name: 'traiter', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function traiter(Observation $observation, Request $request): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ADMIN');
-        $this->checkCsrf($request, 'observation_traiter');
         $this->scope->verifier($observation->getBoite()->getSite());
 
         if ($observation->isEnAttente()) {
@@ -98,19 +97,17 @@ class ObservationController extends AbstractController
             $this->addFlash('success', 'Observation marquée comme traitée.');
         }
 
-        $referer = $request->headers->get('referer');
-
-        return $referer !== null ? $this->redirect($referer) : $this->redirectToRoute('app_observation_index');
+        return $this->back($request);
     }
 
     /**
      * Annule le traitement d'un signalement marqué traité par erreur.
      */
+    #[IsCsrfTokenValid('observation_traiter', tokenKey: '_csrf_token')]
     #[Route('/{id}/en-attente', name: 'en_attente', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function enAttente(Observation $observation, Request $request): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ADMIN');
-        $this->checkCsrf($request, 'observation_traiter');
         $this->scope->verifier($observation->getBoite()->getSite());
 
         if (!$observation->isEnAttente()) {
@@ -120,15 +117,21 @@ class ObservationController extends AbstractController
             $this->addFlash('success', 'Observation remise en attente.');
         }
 
-        $referer = $request->headers->get('referer');
-
-        return $referer !== null ? $this->redirect($referer) : $this->redirectToRoute('app_observation_index');
+        return $this->back($request);
     }
 
-    private function checkCsrf(Request $request, string $id): void
+    /**
+     * Retour à la page d'origine ; un referer externe est ignoré (CWE-601).
+     *
+     * @psalm-suppress TaintedInput l'hôte du referer est vérifié identique à la requête (CWE-601)
+     */
+    private function back(Request $request): Response
     {
-        if (!$this->csrf->isTokenValid(new CsrfToken($id, (string) $request->request->get('_csrf_token')))) {
-            throw $this->createAccessDeniedException('Jeton CSRF invalide.');
+        $referer = $request->headers->get('referer');
+        if ($referer !== null && str_starts_with($referer, $request->getSchemeAndHttpHost())) {
+            return $this->redirect($referer);
         }
+
+        return $this->redirectToRoute('app_observation_index');
     }
 }

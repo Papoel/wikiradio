@@ -9,6 +9,7 @@ use App\Entity\Lot;
 use App\Entity\User;
 use App\Repository\LotRepository;
 use App\Services\AuditLogger;
+use App\Security\Voter\LotVoter;
 use App\Services\BasketService;
 use App\Services\SiteScope;
 use Doctrine\ORM\EntityManagerInterface;
@@ -16,9 +17,11 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Symfony\Component\Security\Http\Attribute\IsCsrfTokenValid;
 
+/**
+ * @SuppressWarnings(PHPMD.CouplingBetweenObjects) couche de composition : orchestre les services du domaine
+ */
 #[Route('/panier', name: 'app_panier_')]
 class PanierController extends AbstractController
 {
@@ -67,55 +70,15 @@ class PanierController extends AbstractController
         if ($lot === null) {
             throw $this->createNotFoundException('Lot introuvable.');
         }
-        if (!$this->peutGerer($lot)) {
-            throw $this->createAccessDeniedException('Ce lot ne relève pas de votre responsabilité.');
-        }
-        // Périmètre de sites pour les admins ; le responsable est lié au lot.
-        $user = $this->getUser();
-        if (
-            !$this->scope->autorise($lot->getCampagne()->getSite())
-            && !($user instanceof User && $user->gereLot($lot))
-        ) {
-            $this->scope->verifier($lot->getCampagne()->getSite());
-        }
+        $this->denyAccessUnlessGranted(LotVoter::GERER, $lot, 'Ce lot ne relève pas de votre responsabilité.');
+        $this->denyAccessUnlessGranted(LotVoter::VOIR, $lot);
 
-        $campagne = $lot->getCampagne();
-        $existing = [];
-        foreach ($campagne->getSoudures() as $s) {
-            $existing[$s->getRadiogramme()->getId()] = $s;
-        }
-
-        $added = 0;
-        $skipped = 0;
-        foreach ($this->basket->items() as $radiogramme) {
-            // Un lot n'accueille que des soudures du site de sa campagne.
-            if ($radiogramme->getSite() !== $campagne->getSite()) {
-                ++$skipped;
-                continue;
-            }
-            $soudure = $existing[$radiogramme->getId()] ?? null;
-            if ($soudure !== null) {
-                if ($soudure->getLot() === null) {
-                    $soudure->setLot($lot);
-                    ++$added;
-                } else {
-                    ++$skipped;
-                }
-                continue;
-            }
-            $campagne->addSoudure(
-                (new CampagneSoudure())
-                    ->setRadiogramme($radiogramme)
-                    ->setLot($lot)
-                    ->setPosition($campagne->getNextPosition())
-            );
-            ++$added;
-        }
+        [$added, $skipped] = $this->integrerDansLot($lot);
 
         if ($added > 0) {
             $this->audit->log(
                 'lot_soudure_ajoutee',
-                "{$added} soudure(s) ajoutée(s) au lot {$lot->getEntreprise()} (« {$campagne->getNom()} »)",
+                "{$added} soudure(s) ajoutée(s) au lot {$lot->getEntreprise()} (« {$lot->getCampagne()->getNom()} »)",
                 $lot
             );
             $this->entityManager->flush();
@@ -131,42 +94,40 @@ class PanierController extends AbstractController
         return $this->redirectToRoute('app_lot_show', ['id' => $lot->getId()]);
     }
 
+    #[IsCsrfTokenValid('panier_add', tokenKey: '_csrf_token')]
     #[Route('/ajouter', name: 'add', methods: ['POST'])]
-    public function add(Request $request, CsrfTokenManagerInterface $csrf): Response
+    public function add(Request $request): Response
     {
         $this->refuseUtilisateur();
 
-        $this->checkCsrf($request, $csrf, 'panier_add');
-
-        $ids = array_map('intval', (array) $request->request->all('radiogrammes'));
+        $ids = array_map(static fn (mixed $valeur): int => is_scalar($valeur) ? (int) $valeur : 0, (array) $request->request->all('radiogrammes'));
         $added = $ids !== [] ? $this->basket->add($ids) : 0;
 
+        if ($added === 0) {
+            $this->addFlash('info', 'Aucun nouveau radiogramme ajouté (déjà dans le panier ou aucune sélection).');
+        }
         if ($added > 0) {
             $this->addFlash('success', "{$added} radiogramme(s) ajouté(s) au panier.");
-        } else {
-            $this->addFlash('info', 'Aucun nouveau radiogramme ajouté (déjà dans le panier ou aucune sélection).');
         }
 
         return $this->redirectToRefererOr($request, 'app_radiogramme_index');
     }
 
+    #[IsCsrfTokenValid('panier_remove', tokenKey: '_csrf_token')]
     #[Route('/retirer/{id}', name: 'remove', requirements: ['id' => '\d+'], methods: ['POST'])]
-    public function remove(int $id, Request $request, CsrfTokenManagerInterface $csrf): Response
+    public function remove(int $id, Request $request): Response
     {
         $this->refuseUtilisateur();
-
-        $this->checkCsrf($request, $csrf, 'panier_remove');
         $this->basket->remove($id);
 
         return $this->redirectToRefererOr($request, 'app_panier_index');
     }
 
+    #[IsCsrfTokenValid('panier_clear', tokenKey: '_csrf_token')]
     #[Route('/vider', name: 'clear', methods: ['POST'])]
-    public function clear(Request $request, CsrfTokenManagerInterface $csrf): Response
+    public function clear(): Response
     {
         $this->refuseUtilisateur();
-
-        $this->checkCsrf($request, $csrf, 'panier_clear');
         $this->basket->clear();
         $this->addFlash('success', 'Panier vidé.');
 
@@ -174,11 +135,50 @@ class PanierController extends AbstractController
     }
 
     /**
-     * Lots qu'un admin peut alimenter depuis le panier : tous les lots des
-     * campagnes dans son périmètre.
+     * Verse les radiogrammes du panier dans le lot : réutilise les soudures
+     * « à répartir » de la campagne, ignore les autres sites et les soudures
+     * déjà affectées à un lot.
      *
-     * @return Lot[]
+     * @return array{0: int, 1: int} [ajoutées, ignorées]
      */
+    private function integrerDansLot(Lot $lot): array
+    {
+        $campagne = $lot->getCampagne();
+        $existing = [];
+        foreach ($campagne->getSoudures() as $s) {
+            $existing[$s->getRadiogramme()->getId()] = $s;
+        }
+
+        $added = 0;
+        $skipped = 0;
+        foreach ($this->basket->items() as $radiogramme) {
+            // Un lot n'accueille que des soudures du site de sa campagne.
+            if ($radiogramme->getSite() !== $campagne->getSite()) {
+                ++$skipped;
+                continue;
+            }
+            $soudure = $existing[$radiogramme->getId()] ?? null;
+            if ($soudure !== null && $soudure->getLot() !== null) {
+                ++$skipped;
+                continue;
+            }
+            if ($soudure !== null) {
+                $soudure->setLot($lot);
+                ++$added;
+                continue;
+            }
+            $campagne->addSoudure(
+                (new CampagneSoudure())
+                    ->setRadiogramme($radiogramme)
+                    ->setLot($lot)
+                    ->setPosition($campagne->getNextPosition())
+            );
+            ++$added;
+        }
+
+        return [$added, $skipped];
+    }
+
     private function refuseUtilisateur(): void
     {
         // Le panier ne sert qu'à alimenter campagnes et lots : admins et responsables.
@@ -188,6 +188,12 @@ class PanierController extends AbstractController
         }
     }
 
+    /**
+     * Lots qu'un admin peut alimenter depuis le panier : tous les lots des
+     * campagnes dans son périmètre.
+     *
+     * @return Lot[]
+     */
     private function lotsDansPerimetre(LotRepository $lotRepository): array
     {
         $sites = $this->scope->sites();
@@ -208,23 +214,9 @@ class PanierController extends AbstractController
         return array_values($lots);
     }
 
-    private function peutGerer(Lot $lot): bool
-    {
-        if ($this->isGranted('ROLE_ADMIN')) {
-            return true;
-        }
-        $user = $this->getUser();
-
-        return $user instanceof User && $user->gereLot($lot);
-    }
-
-    private function checkCsrf(Request $request, CsrfTokenManagerInterface $csrf, string $id): void
-    {
-        if (!$csrf->isTokenValid(new \Symfony\Component\Security\Csrf\CsrfToken($id, (string) $request->request->get('_csrf_token')))) {
-            throw $this->createAccessDeniedException('Jeton CSRF invalide.');
-        }
-    }
-
+    /**
+     * @psalm-suppress TaintedInput l'hôte du referer est vérifié identique à la requête (CWE-601)
+     */
     private function redirectToRefererOr(Request $request, string $route): Response
     {
         $referer = $request->headers->get('referer');
