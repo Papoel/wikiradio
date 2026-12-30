@@ -7,9 +7,7 @@ security:
     # https://symfony.com/doc/current/security.html#loading-the-user-the-user-provider
     providers:
         app_user_provider:
-            entity:
-                class: App\Entity\User
-                property: email
+            id: App\Security\UserProvider
 
     # Un super administrateur a tous les droits d'un admin de site.
     role_hierarchy:

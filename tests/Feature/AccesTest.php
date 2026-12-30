@@ -99,7 +99,7 @@ it('crée un utilisateur avec ses sites', function () {
         'sites' => ['PAL'],
     ]);
 
-    $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'nouveau@wikiradio.fr']);
+    $user = $this->em->getRepository(User::class)->findOneByEmail('nouveau@wikiradio.fr');
     expect($user)->not->toBeNull();
     expect($user->getSites())->toBe(['PAL']);
     expect($user->getNom())->toBe('Noémie Vasseur');
@@ -158,7 +158,7 @@ it('laisse un admin de site gérer les accès de son périmètre', function () {
         'role' => 'ROLE_SUPER_ADMIN',
         'sites' => ['PEN', 'PAL'],
     ]);
-    $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'tech@wikiradio.fr']);
+    $user = $this->em->getRepository(User::class)->findOneByEmail('tech@wikiradio.fr');
     expect($user->getSites())->toBe(['PEN']);
     expect($user->getRoles())->not->toContain('ROLE_ADMIN');
 });
@@ -176,7 +176,7 @@ it('accepte un site non référencé saisi librement par le super admin', functi
         'sites_libres' => 'bel, TRA',
     ]);
 
-    $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'belleville@wikiradio.fr']);
+    $user = $this->em->getRepository(User::class)->findOneByEmail('belleville@wikiradio.fr');
     $sites = $user->getSites();
     sort($sites);
     expect($sites)->toBe(['BEL', 'PEN', 'TRA']);

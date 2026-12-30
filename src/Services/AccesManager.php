@@ -80,7 +80,9 @@ final class AccesManager
      */
     public function utilisateursVisibles(): array
     {
-        $tous = $this->users->findBy([], ['email' => 'ASC']);
+        // email est chiffrée : le tri se fait en PHP après déchiffrement.
+        $tous = $this->users->findAll();
+        usort($tous, static fn (User $gauche, User $droite): int => $gauche->getEmail() <=> $droite->getEmail());
         if ($this->estSuperAdmin()) {
             return $tous;
         }
@@ -131,7 +133,7 @@ final class AccesManager
         if (mb_strlen($input->password) < 8) {
             return 'Le mot de passe doit contenir au moins 8 caractères.';
         }
-        if ($this->users->findOneBy(['email' => $input->email]) !== null) {
+        if ($this->users->findOneByEmail($input->email) !== null) {
             return "L'utilisateur « {$input->email} » existe déjà : modifiez ses accès dans la liste.";
         }
 

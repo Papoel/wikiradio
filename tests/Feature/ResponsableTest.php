@@ -272,7 +272,7 @@ test('un admin de site crée un compte responsable, jamais un compte admin', fun
         'sites' => ['PEN'],
     ]);
 
-    $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'resp.cgt@example.com']);
+    $user = $this->em->getRepository(User::class)->findOneByEmail('resp.cgt@example.com');
     expect($user->getRoles())->toContain('ROLE_RESPONSABLE')
         ->and($user->getSites())->toBe(['PEN']);
 });
@@ -290,7 +290,7 @@ test('le super admin attribue aussi le rôle responsable', function () {
         'sites' => ['PEN'],
     ]);
 
-    $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'resp2@example.com']);
+    $user = $this->em->getRepository(User::class)->findOneByEmail('resp2@example.com');
     expect($user->getRoles())->toContain('ROLE_RESPONSABLE');
 });
 

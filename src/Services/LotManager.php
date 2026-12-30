@@ -76,7 +76,7 @@ final class LotManager
         $responsable = $compte !== null && $compte->isResponsable() ? $compte : null;
         $email = $responsable?->getEmail() ?? $input->responsableEmail;
 
-        return $responsable ?? ($email !== null ? $this->users->findOneBy(['email' => $email]) : null);
+        return $responsable ?? ($email !== null ? $this->users->findOneByEmail(mb_strtolower($email)) : null);
     }
 
     private function valider(Lot $lot): ?string

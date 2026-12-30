@@ -24,3 +24,19 @@ services:
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
+
+    # Blind index de User::$email : tag HMAC dérivé de la data key wrappée
+    # sous la master key app-key (clés dans KMS_INDEX_KEY / KMS_INDEX_KEY_ID).
+    app.blind_index.user_email:
+        class: Symfony\Component\KeyManagement\BlindIndex
+        arguments:
+            $kms: '@key_management.app'
+            $wrappedKey: !service
+                class: Symfony\Component\KeyManagement\Ciphertext
+                arguments:
+                    - '%env(base64:KMS_INDEX_KEY)%'
+                    - '%env(KMS_INDEX_KEY_ID)%'
+            $projection: !service
+                class: Symfony\Component\KeyManagement\BlindIndex\Projection\Email
+        tags:
+            - { name: 'key_management.blind_index', index: 'user-email' }

@@ -62,7 +62,7 @@ class CreateUserCommand extends Command
             return Command::FAILURE;
         }
 
-        if ($this->userRepository->findOneBy(['email' => $email]) !== null) {
+        if ($this->userRepository->findOneByEmail($email) !== null) {
             $style->warning("Un utilisateur avec l'email « {$email} » existe déjà.");
             return Command::FAILURE;
         }

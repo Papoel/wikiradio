@@ -1,0 +1,5 @@
+key_management:
+    clients:
+        app: '%env(KMS_DSN)%'
+    store:
+        key_id: 'app-key'

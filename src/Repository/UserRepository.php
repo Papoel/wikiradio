@@ -7,15 +7,29 @@ namespace App\Repository;
 use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\KeyManagement\BlindIndexInterface;
 
 /**
  * @extends ServiceEntityRepository<User>
  */
 class UserRepository extends ServiceEntityRepository
 {
-    public function __construct(ManagerRegistry $registry)
-    {
+    public function __construct(
+        ManagerRegistry $registry,
+        #[Autowire(service: 'app.blind_index.user_email')]
+        private readonly BlindIndexInterface $emailIndex,
+    ) {
         parent::__construct($registry, User::class);
+    }
+
+    /**
+     * Recherche par e-mail via la blind index : la colonne chiffrée n'est
+     * pas recherchable, on compare les tags.
+     */
+    public function findOneByEmail(string $email): ?User
+    {
+        return $this->findOneBy(['emailIndex' => $this->emailIndex->of(mb_strtolower($email))]);
     }
 
     /**
@@ -46,10 +60,12 @@ class UserRepository extends ServiceEntityRepository
         /** @var list<User> $resultat */
         $resultat = $this->createQueryBuilder('u')
             ->andWhere('u.roles LIKE :role')->setParameter('role', '%"ROLE_RESPONSABLE"%')
-            ->orderBy('u.nom', 'ASC')
-            ->addOrderBy('u.email', 'ASC')
             ->getQuery()
             ->getResult();
+
+        // u.email est chiffré : le tri (nom, e-mail) se fait en PHP après déchiffrement.
+        usort($resultat, static fn (User $gauche, User $droite): int =>
+            ($gauche->getNom() ?? '') <=> ($droite->getNom() ?? '') ?: $gauche->getEmail() <=> $droite->getEmail());
 
         return $resultat;
     }

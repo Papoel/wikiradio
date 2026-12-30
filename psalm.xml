@@ -26,6 +26,12 @@
                 <file name="src/Kernel.php" />
             </errorLevel>
         </UnusedClass>
+        <UnusedClass>
+            <!-- UserProvider est instancié par security.yaml (providers.app_user_provider). -->
+            <errorLevel type="suppress">
+                <file name="src/Security/UserProvider.php" />
+            </errorLevel>
+        </UnusedClass>
         <PossiblyUnusedMethod>
             <errorLevel type="suppress">
                 <directory name="src/Command" />

@@ -11,11 +11,14 @@ use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Validator\Constraints as Assert;
 use Doctrine\DBAL\Types\Types;
 use DateTimeImmutable;
+use Symfony\Component\KeyManagement\Bridge\DoctrineOrm\Attribute\BlindIndexed;
+use Symfony\Component\KeyManagement\Bridge\DoctrineOrm\Attribute\Encrypted;
 use Override;
 
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\Table(name: 'users')]
-#[ORM\UniqueConstraint(name: 'UNIQ_IDENTIFIER_EMAIL', fields: ['email'])]
+#[ORM\UniqueConstraint(name: 'UNIQ_IDENTIFIER_EMAIL', fields: ['emailIndex'])]
+#[ORM\Index(columns: ['email_index'], name: 'IDX_USER_EMAIL_INDEX')]
 class User implements UserInterface, PasswordAuthenticatedUserInterface
 {
     #[ORM\Id]
@@ -24,10 +27,19 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     // @phpstan-ignore-next-line (hydraté par Doctrine)
     private ?int $id = null;
 
-    #[ORM\Column(length: 180)]
+    #[ORM\Column]
+    #[Encrypted(key: 'user.email')]
     #[Assert\NotBlank]
     #[Assert\Email]
     private string $email = '';
+
+    /**
+     * Blind index de $email : tag déterministe rempli par le listener
+     * du bundle à chaque flush. Permet la recherche par e-mail.
+     */
+    #[ORM\Column(length: 64)]
+    #[BlindIndexed('email', 'user-email')]
+    private string $emailIndex = '';
 
     #[ORM\Column(length: 180, nullable: true)]
     private ?string $nom = null;
@@ -68,9 +80,17 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->email;
     }
 
+    /** Tag HMAC de la blind index, rempli par le listener à chaque flush. */
+    public function getEmailIndex(): string
+    {
+        return $this->emailIndex;
+    }
+
     public function setEmail(string $email): static
     {
-        $this->email = $email;
+        // Point d'entrée unique : on plie l'adresse ici pour que la blind
+        // index (sensible à la casse de la partie locale) reste cohérente.
+        $this->email = mb_strtolower($email);
 
         return $this;
     }
