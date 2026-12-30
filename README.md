@@ -178,6 +178,63 @@ Points d'attention :
 - toute écriture sur `users` hors ORM laisse `email_index` vide et rend la ligne introuvable ;
 - l'unicité des e-mails est portée par `UNIQ_IDENTIFIER_EMAIL (email_index)`, pas par la colonne chiffrée.
 
+## Mise en production (Hostinger)
+
+### Hébergement mutualisé (hPanel)
+
+Prérequis : formule avec accès SSH (Premium ou supérieur) et PHP ≥ la version de `composer.json` (hPanel → *Avancé → Configuration PHP*). Vérifier aussi `php -v` en SSH : le PHP du CLI peut différer du PHP web, et il est configurable dans la même page hPanel.
+
+1. **Déployer le code** — via SSH, cloner le dépôt hors de `public_html`, puis pointer le domaine sur `public/` :
+   ```bash
+   cd ~/domains/<domaine>
+   git clone <dépôt> wikiradio
+   cd wikiradio
+   composer install --no-dev --optimize-autoloader
+   ```
+   Dans hPanel → *Domaines → [domaine] → Dossier racine* : `~/domains/<domaine>/wikiradio/public`. Le document root pointe ainsi sur `public/` ; le code, `.env.local` et `datas/` restent hors de portée web. Le fichier `public/.htaccess` (fourni par `symfony/apache-pack`) gère la réécriture vers `index.php` — Hostinger utilise LiteSpeed, qui lit `.htaccess` comme Apache : aucune autre configuration n'est nécessaire. Si le dossier racine ne peut pas être personnalisé et reste la racine du projet, le `.htaccess` racine du dépôt réécrit tout vers `public/` en filet de sécurité.
+
+2. **`.env.local` sur le serveur** (jamais commité) :
+   ```bash
+   APP_ENV=prod
+   APP_SECRET=<64 car. hex : php -r 'echo bin2hex(random_bytes(32));'>
+   # vérifier au préalable la version de mariaDB depuis phpMyAdmin
+   DATABASE_URL="mysql://uXXXX_user:mdp@localhost:3306/uXXXX_db?serverVersion=mariadb-10.11.0"
+   MAILER_DSN="smtp://smtp.hostinger.com:465?encryption=ssl"   # ou le SMTP du compte mail Hostinger
+   KMS_DSN="sodium+dir:///home/uXXXX/kms?ext=.bin"             # dossier hors webroot, chmod 700
+   KMS_INDEX_KEY="<data key wrappée>"
+   KMS_INDEX_KEY_ID="app-key"
+   KMS_STORE_SECRET="<64 car. hex>"
+   KMS_STORE_SECRET_OLD="<ancienne valeur lors d'une rotation>"
+   ```
+   Générer la master key dans le dossier KMS : `php -r 'file_put_contents("/home/uXXXX/kms/app-key.bin", sodium_crypto_aead_xchacha20poly1305_ietf_keygen());' chmod("/home/uXXXX/kms/app-key.bin", 0600);'`
+
+3. **Optimiser et installer la base** :
+   ```bash
+   composer dump-env prod                 # fige les env dans .env.local.php
+   php bin/console asset-map:compile      # compile les assets (pas de Node requis)
+   php bin/console doctrine:migrations:migrate --no-interaction
+   php bin/console cache:clear            # cache prod chaud
+   ```
+
+4. **Cron** (hPanel → *Avancé → Tâches cron*) : pas de processus long sur du mutualisé — la relance passe par une tâche quotidienne :
+   ```
+   0 7 * * *  php ~/domains/<domaine>/wikiradio/bin/console app:send-loan-reminders
+   ```
+
+5. **HTTPS** : hPanel → *Sécurité → SSL* (certificat gratuit) + forcer la redirection HTTPS.
+
+### Variante VPS (KVM)
+
+Mêmes fichiers et variables ; ce qui change : document root `public/` dans nginx/Apache avec PHP-FPM, certificat via certbot, et le planificateur peut tourner en continu (`messenger:consume scheduler_default` sous systemd) au lieu du cron. Les variables peuvent aussi passer par l'environnement du service plutôt que `.env.local`. Une alternative complète : Docker + `compose.yaml` du projet.
+
+### À chaque déploiement
+
+```bash
+git pull && composer install --no-dev -o
+php bin/console doctrine:migrations:migrate --no-interaction
+php bin/console asset-map:compile && php bin/console cache:clear
+```
+
 ## Points métier
 
 - **Lot** : sa date limite de retour est comprise entre le début et la fin de la campagne ; passée cette date, plus aucune sortie n'est possible

@@ -1,0 +1,9 @@
+# Filet de sécurité : si le document root pointe sur la racine du projet
+# au lieu de public/ (hébergement mutualisé sans dossier racine
+# personnalisé), toutes les requêtes sont réécrites dans public/.
+# Il n'est pas lu quand le document root vaut déjà public/ — la
+# configuration recommandée.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
